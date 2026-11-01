@@ -200,6 +200,61 @@
     </div>
   </div>
 
+  <div id="hal-pinjam" class="halaman">
+    <h1>Peminjaman Buku</h1>
+    <div id="pesan-pinjam" class="pesan"></div>
+    <div class="kartu">
+      <h2>Data Peminjam</h2>
+      <label for="nama-siswa">Nama Siswa</label>
+      <input type="text" id="nama-siswa" placeholder="Nama lengkap siswa">
+      <label for="kelas-siswa">Kelas</label>
+      <select id="kelas-siswa">
+        <option value="">-- Pilih Kelas --</option>
+        <option>7A</option><option>7B</option><option>7C</option>
+        <option>8A</option><option>8B</option><option>8C</option>
+        <option>9A</option><option>9B</option><option>9C</option>
+      </select>
+      <label for="tanggal-pinjam">Tanggal Pinjam</label>
+      <input type="date" id="tanggal-pinjam">
+      <label for="lama-pinjam">Lama Pinjam (hari)</label>
+      <input type="number" id="lama-pinjam" value="7" min="1" max="30">
+      <h2 style="margin-top:16px;">Pilih Buku</h2>
+      <div class="grup-input">
+        <input type="text" id="cari-buku-pinjam" placeholder="Cari judul/no.induk/ISBN..." oninput="renderPilihBuku()">
+      </div>
+      <div id="daftar-pilih-buku" style="margin-top:8px;max-height:200px;overflow-y:auto;">
+        <p style="color:#888;font-size:14px;text-align:center;padding:12px;">Ketik untuk mencari buku tersedia</p>
+      </div>
+      <button id="btn-simpan-pinjam" class="btn btn-sukses" onclick="simpanPinjam()" style="margin-top:16px;">Simpan Peminjaman</button>
+    </div>
+    <h2>Daftar Peminjaman Aktif</h2>
+    <div class="tabel-container">
+      <table>
+        <thead>
+          <tr><th>Nama</th><th>Kelas</th><th>Buku</th><th>Pinjam</th><th>Jatuh Tempo</th><th>Aksi</th></tr>
+        </thead>
+        <tbody id="tabel-pinjam-aktif">
+          <tr><td colspan="6" style="text-align:center;color:#888;">Belum ada peminjaman</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="hal-pengingat" class="halaman">
+    <h1>Pengingat Jatuh Tempo</h1>
+    <div class="stat-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+      <div class="stat-kartu" style="background:#fff3e0;"><div class="stat-angka" style="color:#ef6c00;" id="ingat-hari-ini">0</div><div class="stat-label">Hari Ini</div></div>
+      <div class="stat-kartu" style="background:#e3f2fd;"><div class="stat-angka" style="color:#1565c0;" id="ingat-besok">0</div><div class="stat-label">Besok</div></div>
+      <div class="stat-kartu" style="background:#ffebee;"><div class="stat-angka" style="color:#c62828;" id="ingat-terlambat">0</div><div class="stat-label">Terlambat</div></div>
+    </div>
+    <h2>Jatuh Tempo Hari Ini</h2>
+    <div id="list-hari-ini"></div>
+    <h2>Jatuh Tempo Besok</h2>
+    <div id="list-besok"></div>
+    <h2>Terlambat</h2>
+    <div id="list-terlambat"></div>
+  </div>
+
   <div id="area-scan">
     <button class="scan-tutup" onclick="tutupScanner()">Tutup</button>
     <div id="reader"></div>
@@ -227,11 +282,21 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
       Koleksi
     </button>
+    <button id="nav-pinjam" onclick="gantiHalaman('pinjam')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
+      Pinjam
+    </button>
+    <button id="nav-pengingat" onclick="gantiHalaman('pengingat')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+      Pengingat
+    </button>
   </nav>
 
   <script>
     const KEY_TABEL_INDUK = 'pustaka_tabelInduk';
     const KEY_KOLEKSI     = 'pustaka_koleksi';
+    const KEY_PINJAM      = 'pustaka_pinjam';
+    let bukuDipilihPinjam = null;
     let scanner = null;
     let sedangMemproses = false;
 
@@ -265,6 +330,8 @@
       document.getElementById('hal-' + nama).classList.add('aktif');
       document.getElementById('nav-' + nama).classList.add('aktif');
       if (nama === 'koleksi') renderKoleksi();
+      if (nama === 'pinjam') { renderPinjamAktif(); renderPilihBuku(); document.getElementById('tanggal-pinjam').value = new Date().toISOString().slice(0,10); }
+      if (nama === 'pengingat') renderPengingat();
     }
     function tanya(pesan) {
       return new Promise((resolve) => {
@@ -484,7 +551,7 @@
     // Contoh benar: https://script.google.com/macros/s/AKfycbxxx/exec
     // Salin dari: Deploy > Manage deployments > Copy URL
     // ============================================================
-    const WEB_APP_URL = 'PASTE_URL_WEB_APP_EXEC_DISINI';
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxfLNKxchGbBiweg3K_913xIkrHG1NlEn2DAKS4rA-wtL-n9ZbA2twVtjYgOs69gXEL/exec';
 
     async function simpanKeSheets(data) {
       console.log('[Google Sheets] Data yang akan dikirim:', data);
@@ -495,6 +562,7 @@
       }
 
       const payload = {
+        action: 'buku',
         isbn: data.isbn || '',
         judul: data.judul || '',
         penulis: data.penulis || '',
@@ -505,53 +573,236 @@
         nomorInduk: data.nomorInduk || ''
       };
 
-      const params = new URLSearchParams(payload);
-      params.append('_', Date.now());
+      const result = await kirimJSONP(payload);
+      if (result.status === 'ok') {
+        console.log('[Google Sheets] Sukses:', result.message);
+      } else if (result.status === 'duplicate') {
+        console.warn('[Google Sheets] Duplikat:', result.message);
+      } else if (result.status === 'error') {
+        console.error('[Google Sheets] Gagal:', result.message);
+      }
+    }
 
-      // Gunakan JSONP via script tag untuk menghindari CORS
-      const cbName = 'gas_cb_' + Date.now();
-      const url = WEB_APP_URL + '?' + params.toString() + '&callback=' + cbName;
 
-      return new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        const timer = setTimeout(() => {
-          cleanup();
-          reject(new Error('Timeout'));
-        }, 15000);
+    function tampilPesanPinjam(tipe, teks) {
+      const el = document.getElementById('pesan-pinjam');
+      el.className = 'pesan pesan-' + tipe + ' aktif';
+      el.textContent = teks;
+      setTimeout(() => { el.classList.remove('aktif'); }, 5000);
+    }
 
-        window[cbName] = function(result) {
-          clearTimeout(timer);
-          cleanup();
-          console.log('[Google Sheets] Response:', result);
-          if (result.status === 'ok') {
-            console.log('[Google Sheets] Sukses:', result.message);
-          } else if (result.status === 'duplicate') {
-            console.warn('[Google Sheets] Duplikat:', result.message);
-          } else {
-            console.error('[Google Sheets] Gagal:', result.message);
-          }
-          resolve(result);
-        };
+    function renderPilihBuku() {
+      const keyword = document.getElementById('cari-buku-pinjam').value.toLowerCase().trim();
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const induk = ambilData(KEY_TABEL_INDUK);
+      const pinjam = ambilData(KEY_PINJAM);
+      const container = document.getElementById('daftar-pilih-buku');
+      container.innerHTML = '';
 
-        function cleanup() {
-          if (script.parentNode) script.parentNode.removeChild(script);
-          delete window[cbName];
+      // Buku yang sedang dipinjam
+      const dipinjamIds = new Set(pinjam.filter(p => p.status === 'dipinjam').map(p => p.nomorInduk));
+
+      const tersedia = koleksi.filter(item => {
+        if (dipinjamIds.has(item.nomorInduk)) return false;
+        if (!keyword) return true;
+        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
+        const teks = [item.nomorInduk, item.isbn, buku?.judul || '', buku?.penulis || ''].join(' ').toLowerCase();
+        return teks.includes(keyword);
+      });
+
+      if (tersedia.length === 0) {
+        container.innerHTML = '<p style="color:#888;font-size:14px;text-align:center;padding:12px;">Tidak ada buku tersedia</p>';
+        return;
+      }
+
+      tersedia.slice(0, 20).forEach(item => {
+        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
+        const div = document.createElement('div');
+        div.style.cssText = 'padding:10px;border:1px solid #eee;border-radius:8px;margin-bottom:6px;cursor:pointer;font-size:14px;';
+        div.innerHTML = '<strong>' + escapeHtml(buku?.judul || '?') + '</strong><br><span style="color:#666;font-size:12px;">Induk: ' + escapeHtml(item.nomorInduk) + ' | ISBN: ' + escapeHtml(item.isbn) + '</span>';
+        div.onclick = () => pilihBukuPinjam(item.nomorInduk, item.isbn, buku?.judul || '?', div);
+        if (bukuDipilihPinjam && bukuDipilihPinjam.nomorInduk === item.nomorInduk) {
+          div.style.borderColor = '#1976d2';
+          div.style.background = '#e3f2fd';
         }
+        container.appendChild(div);
+      });
+      if (tersedia.length > 20) {
+        container.innerHTML += '<p style="color:#888;font-size:12px;text-align:center;">... dan ' + (tersedia.length - 20) + ' buku lainnya</p>';
+      }
+    }
 
-        script.onerror = function() {
-          clearTimeout(timer);
-          cleanup();
-          reject(new Error('Gagal load script GAS'));
-        };
+    function pilihBukuPinjam(nomorInduk, isbn, judul, el) {
+      bukuDipilihPinjam = { nomorInduk, isbn, judul };
+      const container = document.getElementById('daftar-pilih-buku');
+      Array.from(container.children).forEach(c => { c.style.borderColor = '#eee'; c.style.background = '#fff'; });
+      el.style.borderColor = '#1976d2';
+      el.style.background = '#e3f2fd';
+    }
 
-        script.src = url;
-        document.head.appendChild(script);
-      }).catch(function(err) {
-        console.error('[Google Sheets] Gagal kirim:', err.message);
-        tampilPesan('peringatan', 'Gagal kirim ke spreadsheet (' + err.message + '). Data tersimpan lokal saja.');
+    function hitungJatuhTempo(tanggalPinjam, lamaPinjam) {
+      const tgl = new Date(tanggalPinjam);
+      tgl.setDate(tgl.getDate() + parseInt(lamaPinjam));
+      return tgl;
+    }
+
+    function formatTanggal(dateStr) {
+      if (!dateStr) return '-';
+      const d = new Date(dateStr);
+      return d.toLocaleDateString('id-ID');
+    }
+
+    function selisihHari(tgl1, tgl2) {
+      const a = new Date(tgl1); a.setHours(0,0,0,0);
+      const b = new Date(tgl2); b.setHours(0,0,0,0);
+      return Math.round((b - a) / (1000 * 60 * 60 * 24));
+    }
+
+    async function simpanPinjam() {
+      const namaSiswa = document.getElementById('nama-siswa').value.trim();
+      const kelasSiswa = document.getElementById('kelas-siswa').value;
+      const tanggalPinjam = document.getElementById('tanggal-pinjam').value;
+      const lamaPinjam = parseInt(document.getElementById('lama-pinjam').value) || 7;
+
+      if (!namaSiswa) { tampilPesanPinjam('error', 'Nama siswa wajib diisi.'); return; }
+      if (!kelasSiswa) { tampilPesanPinjam('error', 'Pilih kelas siswa.'); return; }
+      if (!tanggalPinjam) { tampilPesanPinjam('error', 'Tanggal pinjam wajib diisi.'); return; }
+      if (!bukuDipilihPinjam) { tampilPesanPinjam('error', 'Pilih buku yang dipinjam.'); return; }
+
+      const id = 'P' + Date.now();
+      const data = {
+        id, namaSiswa, kelasSiswa,
+        nomorInduk: bukuDipilihPinjam.nomorInduk,
+        isbn: bukuDipilihPinjam.isbn,
+        judul: bukuDipilihPinjam.judul,
+        tanggalPinjam, lamaPinjam,
+        tanggalKembali: null,
+        status: 'dipinjam'
+      };
+
+      let pinjam = ambilData(KEY_PINJAM);
+      pinjam.push(data);
+      simpanData(KEY_PINJAM, pinjam);
+
+      // Kirim ke Sheets
+      kirimJSONP({
+        action: 'peminjaman',
+        id, namaSiswa, kelasSiswa,
+        nomorInduk: bukuDipilihPinjam.nomorInduk,
+        isbn: bukuDipilihPinjam.isbn,
+        judul: bukuDipilihPinjam.judul,
+        tanggalPinjam: String(tanggalPinjam),
+        lamaPinjam: String(lamaPinjam)
+      });
+
+      tampilPesanPinjam('sukses', 'Peminjaman berhasil disimpan!');
+      document.getElementById('nama-siswa').value = '';
+      document.getElementById('kelas-siswa').value = '';
+      document.getElementById('lama-pinjam').value = '7';
+      bukuDipilihPinjam = null;
+      document.getElementById('cari-buku-pinjam').value = '';
+      renderPilihBuku();
+      renderPinjamAktif();
+    }
+
+    async function kembalikanBuku(id) {
+      const ya = await tanya('Yakin buku ini dikembalikan?');
+      if (!ya) return;
+
+      let pinjam = ambilData(KEY_PINJAM);
+      const idxItem = pinjam.findIndex(p => p.id === id);
+      if (idxItem === -1) return;
+
+      pinjam[idxItem].status = 'kembali';
+      pinjam[idxItem].tanggalKembali = new Date().toISOString();
+      simpanData(KEY_PINJAM, pinjam);
+
+      kirimJSONP({ action: 'kembali', id });
+
+      tampilPesanPinjam('sukses', 'Buku berhasil dikembalikan.');
+      renderPinjamAktif();
+      renderPengingat();
+    }
+
+    function renderPinjamAktif() {
+      const pinjam = ambilData(KEY_PINJAM).filter(p => p.status === 'dipinjam');
+      const tbody = document.getElementById('tabel-pinjam-aktif');
+      tbody.innerHTML = '';
+      if (pinjam.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#888;">Belum ada peminjaman</td></tr>';
+        return;
+      }
+      pinjam.sort((a,b) => new Date(a.tanggalPinjam) - new Date(b.tanggalPinjam));
+      pinjam.forEach(p => {
+        const jatuhTempo = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td>' + escapeHtml(p.namaSiswa) + '</td><td>' + escapeHtml(p.kelasSiswa) + '</td><td>' + escapeHtml(p.judul) + '<br><small>' + escapeHtml(p.nomorInduk) + '</small></td><td>' + formatTanggal(p.tanggalPinjam) + '</td><td>' + formatTanggal(jatuhTempo.toISOString()) + '</td><td><button class="btn btn-primer" style="margin:0;padding:6px 10px;font-size:12px;min-height:auto;width:auto;" onclick="kembalikanBuku(\'' + p.id + '\')">Kembali</button></td>';
+        tbody.appendChild(tr);
       });
     }
 
+    function renderPengingat() {
+      const pinjam = ambilData(KEY_PINJAM).filter(p => p.status === 'dipinjam');
+      const hariIni = new Date(); hariIni.setHours(0,0,0,0);
+      const besok = new Date(hariIni); besok.setDate(besok.getDate() + 1);
+
+      const listHariIni = [];
+      const listBesok = [];
+      const listTerlambat = [];
+
+      pinjam.forEach(p => {
+        const jt = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
+        jt.setHours(0,0,0,0);
+        const diff = selisihHari(hariIni, jt);
+        if (diff === 0) listHariIni.push(p);
+        else if (diff === 1) listBesok.push(p);
+        else if (diff < 0) listTerlambat.push({...p, telat: Math.abs(diff)});
+      });
+
+      document.getElementById('ingat-hari-ini').textContent = listHariIni.length;
+      document.getElementById('ingat-besok').textContent = listBesok.length;
+      document.getElementById('ingat-terlambat').textContent = listTerlambat.length;
+
+      renderListPengingat('list-hari-ini', listHariIni);
+      renderListPengingat('list-besok', listBesok);
+      renderListPengingat('list-terlambat', listTerlambat, true);
+    }
+
+    function renderListPengingat(containerId, list, showTelat) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = '';
+      if (list.length === 0) {
+        el.innerHTML = '<p style="color:#888;font-size:14px;padding:12px;text-align:center;">Tidak ada data</p>';
+        return;
+      }
+      list.forEach(p => {
+        const jt = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
+        const div = document.createElement('div');
+        div.className = 'kartu';
+        div.style.marginBottom = '8px';
+        div.style.padding = '12px';
+        let extra = showTelat ? '<span style="color:#c62828;font-weight:600;">Terlambat ' + p.telat + ' hari</span>' : '';
+        div.innerHTML = '<div style="font-weight:600;">' + escapeHtml(p.namaSiswa) + ' (' + escapeHtml(p.kelasSiswa) + ')</div><div style="font-size:14px;color:#444;">' + escapeHtml(p.judul) + ' — ' + escapeHtml(p.nomorInduk) + '</div><div style="font-size:12px;color:#666;margin-top:4px;">Jatuh tempo: ' + formatTanggal(jt.toISOString()) + (extra ? ' • ' + extra : '') + '</div>';
+        el.appendChild(div);
+      });
+    }
+
+    async function kirimJSONP(payload) {
+      if (WEB_APP_URL.includes('XXXXXXXX') || WEB_APP_URL.includes('PASTE_URL')) return;
+      const params = new URLSearchParams(payload);
+      params.append('_', Date.now());
+      const cbName = 'gas_cb_' + Date.now();
+      const url = WEB_APP_URL + '?' + params.toString() + '&callback=' + cbName;
+      return new Promise((resolve) => {
+        const script = document.createElement('script');
+        const timer = setTimeout(() => { cleanup(); resolve({status:'timeout'}); }, 15000);
+        window[cbName] = function(result) { clearTimeout(timer); cleanup(); resolve(result); };
+        function cleanup() { if (script.parentNode) script.parentNode.removeChild(script); delete window[cbName]; }
+        script.onerror = function() { clearTimeout(timer); cleanup(); resolve({status:'error'}); };
+        script.src = url;
+        document.head.appendChild(script);
+      });
+    }
     function renderKoleksi() {
       const koleksi = ambilData(KEY_KOLEKSI);
       const induk = ambilData(KEY_TABEL_INDUK);
@@ -631,6 +882,7 @@
     (function init() {
       if (!localStorage.getItem(KEY_TABEL_INDUK)) simpanData(KEY_TABEL_INDUK, []);
       if (!localStorage.getItem(KEY_KOLEKSI)) simpanData(KEY_KOLEKSI, []);
+      if (!localStorage.getItem(KEY_PINJAM)) simpanData(KEY_PINJAM, []);
       console.log('PustakaSMP siap. Data lokal sudah diinisialisasi.');
     })();
   </script>
