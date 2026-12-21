@@ -320,6 +320,48 @@ select {
   box-shadow: var(--bayang-md);
 }
 
+/* ===== PILIH BUKU PINJAMAN ===== */
+#scan-pinjam {
+  margin: 0 0 10px;
+}
+
+#info-buku-pinjam:not(:empty) {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--teks-2);
+}
+
+#daftar-pilih-buku {
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
+}
+
+.pilihan-buku {
+  display: block;
+  width: 100%;
+  margin: 8px 0 2px;
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--teks);
+}
+
+.pilihan-buku span {
+  display: block;
+  font-size: 12px;
+  color: var(--teks-2);
+  margin-top: 3px;
+}
+
+.pilihan-buku:is(:hover, :focus-visible) {
+  background: var(--bir-4);
+  border-color: var(--bir-2);
+}
+
+#buku-terpilih .kartu { margin-bottom: 0; }
+#buku-terpilih .btn { margin-top: 8px; }
+
 /* ===== PEMINDAI ===== */
 #area-scan {
   display: none;

@@ -247,6 +247,85 @@ async function runInBrowser() {
   check(ambilData(KEY_TABEL_INDUK).length === 2 && (await cariBuku('9780201633610')).data.judul === 'A, B', 'CSV');
 }
 
+async function runLoanScan() {
+  const el = id => document.getElementById(id);
+  const check = (ok, msg) => { if (!ok) throw Error(msg); };
+  const buku = [
+    {isbn:'0-13-110362-8', judul:'Buku satu'},
+    {isbn:'9780201633610', judul:'Buku dua'}
+  ];
+  const eksemplar = [
+    {id:'a', nomorInduk:'BK-001', isbn:buku[0].isbn},
+    ...Array.from({length:18}, (_, i) => ({id:'b'+i, nomorInduk:'B-'+(10+i), isbn:buku[1].isbn}))
+  ];
+  simpanData(KEY_TABEL_INDUK, buku);
+  simpanData(KEY_KOLEKSI, eksemplar);
+  simpanData(KEY_SISWA, [{id:'satu', nama:'Uji', kelas:'7A', nis:'', arsip:false}]);
+  const pinjam = n => ({nomorInduk:n, status:'dipinjam', tanggalPinjam:'2026-12-01', lamaPinjam:7});
+  simpanData(KEY_PINJAM, [pinjam('B-10')]);
+  const aktivitas = [];
+  window.fetch = () => { aktivitas.push('fetch'); throw Error('Akses jaringan'); };
+  document.head.appendChild = () => aktivitas.push('jsonp');
+  window.Html5QrcodeSupportedFormats = {EAN_13:9, CODE_128:5, CODE_39:3};
+  let pindai;
+  window.Html5Qrcode = class {
+    constructor(reader, config) {
+      check(reader === 'reader' && config.formatsToSupport.join() === '9,5,3', 'format peminjaman');
+    }
+    async start(camera, options, done) { pindai = done; }
+    async stop() {}
+    clear() {}
+  };
+  const scan = async kode => {
+    el('scan-pinjam').click();
+    await Promise.resolve();
+    check(el('area-scan').classList.contains('aktif'), 'kamera terbuka');
+    await pindai(kode);
+    check(!el('area-scan').classList.contains('aktif') && el('hal-pinjam').classList.contains('aktif'), 'tetap di Pinjam');
+  };
+  el('nav-pinjam').click();
+  el('pilih-siswa').value = 'satu';
+  el('lama-pinjam').value = '14';
+  await scan('9780131103627');
+  check(bukuDipilihPinjam?.id === 'a' && el('buku-terpilih').textContent.includes('BK-001'), 'ISBN-10 dan ISBN-13 cocok');
+  el('scan-pinjam').click();
+  await Promise.resolve();
+  await tutupScanner();
+  check(bukuDipilihPinjam?.id === 'a', 'batal scan mempertahankan pilihan');
+  await scan('9780201633610');
+  const daftar = el('daftar-pilih-buku');
+  check(!bukuDipilihPinjam && !daftar.hidden && daftar.children.length === 17 && !daftar.textContent.includes('B-10'), 'semua nomor tersedia');
+  daftar.lastElementChild.click();
+  check(bukuDipilihPinjam.nomorInduk === 'B-27', 'pilih nomor di luar 15 pertama');
+  await scan('B-10');
+  check(!bukuDipilihPinjam && el('info-buku-pinjam').textContent.includes('sedang dipinjam'), 'cegah buku tidak tersedia');
+  await scan('B-11');
+  check(bukuDipilihPinjam?.nomorInduk === 'B-11', 'label nomor induk');
+  await scan('B-1');
+  check(!bukuDipilihPinjam && el('info-buku-pinjam').textContent.includes('tidak ditemukan'), 'tolak kecocokan sebagian');
+  simpanData(KEY_PINJAM, eksemplar.slice(1,-1).map(b => pinjam(b.nomorInduk)));
+  await scan('9780201633610');
+  check(!bukuDipilihPinjam && daftar.children.length === 1, 'tetap cocokkan nomor bila hanya satu tersisa');
+  simpanData(KEY_PINJAM, eksemplar.slice(1).map(b => pinjam(b.nomorInduk)));
+  await scan('9780201633610');
+  check(!bukuDipilihPinjam && el('info-buku-pinjam').textContent.includes('Semua eksemplar'), 'semua dipinjam');
+  await scan('BK-001');
+  check(el('pilih-siswa').value === 'satu' && el('lama-pinjam').value === '14', 'data peminjam tetap utuh');
+  check(aktivitas.length === 0 && ambilData(KEY_PINJAM).length === 18, 'scan tidak menulis transaksi');
+  el('cari-buku-pinjam').value = 'buku satu';
+  el('cari-buku-pinjam').dispatchEvent(new Event('input'));
+  check(!bukuDipilihPinjam && !daftar.hidden && daftar.children.length === 1, 'beralih ke pencarian manual');
+  await scan('9780131103627');
+  document.head.appendChild = script => {
+    const params = new URL(script.src).searchParams;
+    aktivitas.push(params.get('action'));
+    queueMicrotask(() => window[params.get('callback')]({status:'ok'}));
+  };
+  await simpanPinjam();
+  check(ambilData(KEY_PINJAM).at(-1).nomorInduk === 'BK-001' && aktivitas.join() === 'peminjaman', 'simpan hasil scan satu kali');
+  check(!bukuDipilihPinjam && !kodeScanPinjam && !el('cari-buku-pinjam').value, 'reset setelah simpan');
+}
+
 async function runMobileSync() {
   const el = id => document.getElementById(id);
   const check = (ok, name) => { if (!ok) throw new Error(name); };
@@ -331,6 +410,7 @@ async function runMobileSync() {
 
 for (const [name, run] of [
   ['Alur PustakaSMP di Chrome tanpa akses ke Google Sheets', runInBrowser],
+  ['Scan saat pinjam memilih buku tersedia dan mempertahankan data siswa', runLoanScan],
   ['Pengiriman dari HP saat offline, koneksi putus, data lama dan nomor bentrok', runMobileSync]
 ]) test(name, { skip: !browser && 'Set CHROME_PATH' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pustaka-test-'));
@@ -347,7 +427,7 @@ for (const [name, run] of [
       '--virtual-time-budget=3000', '--dump-dom', pathToFileURL(file).href],
       { encoding: 'utf8', timeout: 30000, windowsHide: true });
     assert.equal(result.status, 0, String(result.error || result.stderr));
-    assert.ok(/<body\b[^>]*>LULUS<\/body>/.test(result.stdout), result.stdout.slice(-850) + result.stderr.slice(-400));
+    assert.ok(/<body\b[^>]*>LULUS\s*<\/body>/.test(result.stdout), result.stdout.slice(-850) + result.stderr.slice(-400));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   }

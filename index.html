@@ -229,10 +229,15 @@
 
     <div class="kartu">
       <h3 style="margin-bottom:10px;">Langkah 1: Pilih Buku</h3>
-      <div class="grup-input">
-        <input type="text" id="cari-buku-pinjam" placeholder="Cari judul atau nomor induk..." oninput="renderPilihBuku()">
-      </div>
-      <div id="daftar-pilih-buku" style="margin-top:10px;"></div>
+      <button type="button" class="btn btn-primer" id="scan-pinjam" onclick="bukaScanner('pinjam')">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M6 8v8m4-8v8m3-8v8m5-8v8"/>
+        </svg>
+        Scan Barcode Buku
+      </button>
+      <input type="search" id="cari-buku-pinjam" aria-label="Cari judul, ISBN, atau nomor induk" placeholder="Judul, ISBN, atau nomor induk" autocomplete="off" oninput="ubahPencarianPinjam()">
+      <p id="info-buku-pinjam" class="keterangan-kecil" role="status"></p>
+      <div id="daftar-pilih-buku"></div>
       <div id="buku-terpilih" style="margin-top:10px;"></div>
     </div>
 
@@ -802,21 +807,27 @@
     }
 
     /* --- Scanner --- */
-    async function bukaScanner() {
+    async function bukaScanner(tujuan = 'koleksi') {
       if (scanner || sedangMemproses) return;
       if (typeof Html5Qrcode === 'undefined') {
         tampilPesan('error', 'Pemindai belum dimuat. Periksa koneksi atau ketik ISBN manual.');
         return;
       }
       const area = document.getElementById('area-scan');
+      area.querySelector('.petunjuk-scan').textContent = tujuan === 'pinjam'
+        ? 'Arahkan kamera ke barcode ISBN atau nomor induk buku'
+        : 'Arahkan barcode ISBN ke dalam kotak hijau';
       area.classList.add('aktif');
       membukaKamera = true;
       try {
-        scanner = new Html5Qrcode('reader', {
-          formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13],
-          verbose: false
+        const format = Html5QrcodeSupportedFormats;
+        const formatsToSupport = [format.EAN_13];
+        if (tujuan === 'pinjam') formatsToSupport.push(format.CODE_128, format.CODE_39);
+        scanner = new Html5Qrcode('reader', { formatsToSupport, verbose: false });
+        const sesi = scanner;
+        await scanner.start({ facingMode: 'environment' }, { fps: 10 }, kode => {
+          if (scanner === sesi) return onScanBerhasil(kode, tujuan);
         });
-        await scanner.start({ facingMode: 'environment' }, { fps: 10 }, onScanBerhasil);
         membukaKamera = false;
         // Tombol Tutup bisa ditekan saat browser masih meminta izin.
         if (!area.classList.contains('aktif')) await tutupScanner();
@@ -845,13 +856,20 @@
         scanner = null;
       }
     }
-    async function onScanBerhasil(isbn) {
+    async function onScanBerhasil(kode, tujuan) {
       if (membukaKamera || sedangMemproses || !document.getElementById('area-scan').classList.contains('aktif')) return;
-      if (!normalisasiIsbn(isbn).valid) return;
+      const isbn = kode.trim();
+      if (!isbn || (tujuan !== 'pinjam' && !normalisasiIsbn(isbn).valid)) return;
       sedangMemproses = true;
       try {
         await tutupScanner();
         if (navigator.vibrate) navigator.vibrate(50);
+        if (tujuan === 'pinjam') {
+          if (document.getElementById('hal-pinjam').classList.contains('aktif')) {
+            cariBukuDariScan(isbn);
+          }
+          return;
+        }
         resetForm();
         document.getElementById('isbn').value = isbn;
         gantiHalaman('form');
@@ -1527,48 +1545,99 @@
     function nomorDipinjam(pinjam = ambilData(KEY_PINJAM)) {
       return new Set(pinjam.filter(p => p.status === 'dipinjam').map(p => p.nomorInduk));
     }
-    function renderPilihBuku() {
-      const keyword = document.getElementById('cari-buku-pinjam').value.toLowerCase().trim();
+    const cariBukuPinjam = document.getElementById('cari-buku-pinjam');
+    const daftarBukuPinjam = document.getElementById('daftar-pilih-buku');
+    const infoBukuPinjam = document.getElementById('info-buku-pinjam');
+    let kodeScanPinjam = '';
+
+    function ubahPencarianPinjam() {
+      kodeScanPinjam = '';
+      batalkanPilihanBuku();
+      renderPilihBuku();
+    }
+
+    function cariBukuDariScan(kode) {
+      batalkanPilihanBuku();
+      kodeScanPinjam = kode;
+      cariBukuPinjam.value = kode;
+      renderPilihBuku(true);
+    }
+
+    function renderPilihBuku(dariScan = false) {
+      const keyword = cariBukuPinjam.value.trim().toLowerCase();
+      const isbn = normalisasiIsbn(keyword);
       const koleksi = ambilData(KEY_KOLEKSI);
-      const induk = ambilData(KEY_TABEL_INDUK);
-      const pinjam = ambilData(KEY_PINJAM);
-      const container = document.getElementById('daftar-pilih-buku');
-      container.innerHTML = '';
-      const dipinjamIds = nomorDipinjam(pinjam);
-      const tersedia = koleksi.filter(item => {
-        if (dipinjamIds.has(item.nomorInduk)) return false;
+      const induk = new Map(ambilData(KEY_TABEL_INDUK).map(b => [bersihkanISBN(b.isbn), b]));
+      const bukuUntuk = item => induk.get(bersihkanISBN(item.isbn));
+      const dipinjam = nomorDipinjam();
+      const cocok = koleksi.filter(item => {
         if (!keyword) return true;
-        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
-        const teks = [item.nomorInduk, item.isbn, buku?.judul || '', buku?.penulis || ''].join(' ').toLowerCase();
-        return teks.includes(keyword);
+        if (isbn.valid && bersihkanISBN(item.isbn) === isbn.isbn13) return true;
+        if (kodeScanPinjam) return item.nomorInduk.toLowerCase() === keyword;
+        const buku = bukuUntuk(item);
+        return [item.nomorInduk, item.isbn, buku?.judul, buku?.penulis]
+          .join(' ').toLowerCase().includes(keyword);
       });
-      if (tersedia.length === 0) {
-        container.innerHTML = '<div class="kosong"><p>Tidak ada buku tersedia</p></div>';
+      const tersedia = cocok.filter(item => !dipinjam.has(item.nomorInduk));
+      daftarBukuPinjam.replaceChildren();
+      infoBukuPinjam.textContent = '';
+      if (!tersedia.length) {
+        if (!cocok.length) {
+          infoBukuPinjam.textContent = keyword
+            ? 'Buku tidak ditemukan di koleksi perangkat ini. Coba cari judul atau nomor induk.'
+            : 'Belum ada buku di koleksi perangkat ini.';
+        } else {
+          infoBukuPinjam.textContent = cocok.length === 1
+            ? 'Buku ini sedang dipinjam.'
+            : 'Semua eksemplar yang cocok sedang dipinjam.';
+        }
         return;
       }
-      tersedia.slice(0, 15).forEach(item => {
-        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
-        const div = document.createElement('div');
-        div.className = 'kartu kartu-padat';
-        div.style.cursor = 'pointer';
-        div.style.marginBottom = '8px';
-        div.innerHTML = '<div style="font-weight:600;font-size:14px;">' + escapeHtml(buku?.judul || '?') + '</div><div style="font-size:12px;color:var(--abu-1);margin-top:3px;">Induk: ' + escapeHtml(item.nomorInduk) + ' &bull; ISBN: ' + escapeHtml(item.isbn) + '</div>';
-        div.onclick = () => pilihBukuPinjam(item, buku?.judul || '?');
-        container.appendChild(div);
-      });
-      if (tersedia.length > 15) {
-        const more = document.createElement('p');
-        more.style.cssText = 'color:var(--abu-1);font-size:12px;text-align:center;margin-top:8px;';
-        more.textContent = '... dan ' + (tersedia.length - 15) + ' buku lainnya';
-        container.appendChild(more);
+
+      // Satu ISBN bisa tercetak pada beberapa eksemplar, termasuk yang sedang dipinjam.
+      if (dariScan && cocok.length === 1) {
+        const item = tersedia[0];
+        pilihBukuPinjam(item, bukuUntuk(item)?.judul || '?');
+        return;
       }
+      if (kodeScanPinjam) {
+        infoBukuPinjam.textContent = tersedia.length + ' dari ' + cocok.length +
+          ' eksemplar tersedia. Pilih nomor induk yang tertera pada buku.';
+      }
+      const batas = kodeScanPinjam ? tersedia.length : 15;
+      for (const item of tersedia.slice(0, batas)) {
+        const judul = bukuUntuk(item)?.judul || '?';
+        const tombol = document.createElement('button');
+        tombol.type = 'button';
+        tombol.className = 'kartu kartu-padat pilihan-buku';
+        tombol.innerHTML = '<strong></strong><span></span>';
+        tombol.querySelector('strong').textContent = judul;
+        tombol.querySelector('span').textContent = 'Induk: ' + item.nomorInduk + ' | ISBN: ' + item.isbn;
+        tombol.onclick = () => pilihBukuPinjam(item, judul);
+        daftarBukuPinjam.appendChild(tombol);
+      }
+      if (tersedia.length > batas) {
+        infoBukuPinjam.textContent = 'Menampilkan 15 dari ' + tersedia.length + ' buku. Ketik kata kunci atau scan barcode untuk mempersempit hasil.';
+      }
+      daftarBukuPinjam.scrollTop = 0;
     }
     function pilihBukuPinjam({ id, nomorInduk, isbn }, judul) {
       bukuDipilihPinjam = { id, nomorInduk, isbn, judul };
+      daftarBukuPinjam.hidden = true;
+      infoBukuPinjam.hidden = true;
       const terpilih = document.getElementById('buku-terpilih');
       terpilih.innerHTML = '<div class="kartu kartu-padat" style="background:var(--bir-4);border-color:var(--bir-2);"><div style="font-weight:600;color:var(--bir-1);">Buku terpilih:</div><div style="font-size:14px;margin-top:4px;">' + escapeHtml(judul) + '</div><div style="font-size:12px;color:var(--abu-1);">Induk: ' + escapeHtml(nomorInduk) + '</div></div>';
-      if (pilihSiswa.value) document.getElementById('tanggal-pinjam').focus();
-      else cariPeminjam.focus();
+      const ganti = document.createElement('button');
+      ganti.className = 'btn btn-sekunder btn-kecil';
+      ganti.textContent = 'Ganti buku';
+      ganti.onclick = () => {
+        batalkanPilihanBuku();
+        renderPilihBuku();
+        cariBukuPinjam.focus();
+        cariBukuPinjam.select();
+      };
+      terpilih.firstElementChild.appendChild(ganti);
+      terpilih.scrollIntoView({block: 'nearest'});
     }
 
     function tanggalLokal(tanggal = new Date()) {
@@ -1630,7 +1699,8 @@
       document.getElementById('cari-pengembalian').value = '';
       renderPilihanSiswa();
       document.getElementById('lama-pinjam').value = '7';
-      document.getElementById('cari-buku-pinjam').value = '';
+      kodeScanPinjam = '';
+      cariBukuPinjam.value = '';
       document.getElementById('tanggal-pinjam').value = tanggalLokal();
       batalkanPilihanBuku();
       renderPilihBuku();
@@ -1638,7 +1708,9 @@
     }
     function batalkanPilihanBuku() {
       bukuDipilihPinjam = null;
-      document.getElementById('buku-terpilih').innerHTML = '';
+      daftarBukuPinjam.hidden = false;
+      infoBukuPinjam.hidden = false;
+      document.getElementById('buku-terpilih').replaceChildren();
     }
     async function kembalikanBuku(id) {
       const transaksi = ambilData(KEY_PINJAM).find(p => p.id === id && p.status === 'dipinjam');

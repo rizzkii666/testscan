@@ -5,7 +5,7 @@
 Hanya petugas yang mengoperasikan aplikasi. Siswa tidak memiliki akun atau kata sandi.
 
 1. Di menu **Siswa**, pilih **Daftarkan Siswa**. Masukkan nama dan kelas. NIS opsional, tetapi diperlukan bagi kedua siswa bila nama dan kelasnya sama. NIS harus unik, termasuk pada data arsip.
-2. Buka **Pinjam**, pilih eksemplar, cari siswa berdasarkan nama, kelas atau NIS, lalu pilih peminjam dari daftar. Jika belum ada, gunakan **+ Daftar**. Setelah tanggal dan lama pinjam diperiksa, pilih **Simpan Peminjaman**.
+2. Buka **Pinjam** dan tekan **Scan Barcode Buku**. Pindai ISBN (EAN-13) atau label nomor induk (Code 128 atau Code 39). Pencarian memakai koleksi di browser ini. Satu kecocokan yang tersedia langsung terpilih. Bila beberapa eksemplar berbagi ISBN, pilih nomor induk pada buku fisik meskipun hanya satu eksemplar tersisa. Pencarian manual juga tersedia. Cari siswa berdasarkan nama, kelas atau NIS, lalu pilih peminjam dari daftar. Jika belum ada, gunakan **+ Daftar**. Setelah tanggal dan lama pinjam diperiksa, pilih **Simpan Peminjaman**.
 3. Untuk pengembalian, cari transaksi di **Peminjaman Aktif** lalu pilih **Kembalikan**. Di **Siswa**, petugas dapat melihat riwayat, memperbarui kelas dan mengarsipkan siswa setelah semua buku dikembalikan. Riwayat tetap memakai identitas saat transaksi dicatat.
 4. Transaksi lama tanpa ID siswa tetap muncul di peminjaman aktif dan pengingat sampai dikembalikan. Aplikasi tidak mengaitkannya ke profil baru berdasarkan kemiripan nama.
 
