@@ -32,6 +32,7 @@ test('Halaman dan transaksi admin memerlukan sesi yang valid', async t => {
   assert.match(awal.html, /Masuk Admin/);
   assert.doesNotMatch(awal.html, /hal-siswa/);
   assert.equal((await request(transaksi)).code, 401);
+  assert.equal((await request({action:'sinkron'})).code, 401);
   assert.equal((await request({...masuk, sandi:'salah'})).code, 401);
   assert.equal((await request(masuk, '', 'https://lain.test')).code, 403);
   const asalKosong = await request(masuk, '', 'null');
@@ -54,6 +55,8 @@ test('Halaman dan transaksi admin memerlukan sesi yang valid', async t => {
     assert.equal(JSON.parse(options.body).token, process.env.SHEETS_TOKEN);
     const payload = JSON.parse(options.body);
     if (payload.action === 'status') return Response.json({status:'ok', sheetName:'Sheet1', token:payload.token});
+    if (payload.action === 'sinkron') return Response.json({status:'ok', koleksi:[{nomorInduk:'001'}],
+      peminjaman:[{id:'P1',siswaId:'S-1',namaSiswa:'Privat',nisSiswa:'123'}],token:payload.token});
     if (payload.action === 'buku') return new Response('<html>Perlu login</html>');
     return Response.json({status:'ok'});
   });
@@ -61,6 +64,10 @@ test('Halaman dan transaksi admin memerlukan sesi yang valid', async t => {
   assert.ok(!(await request(null, cookie)).html.includes(process.env.SHEETS_TOKEN));
   assert.deepEqual((await request({action:'status'}, cookie)).data, {status:'ok', sheetName:'Sheet1'});
   assert.equal((await request({action:'buku'}, cookie)).data.code, 'versi');
+  const salinan = (await request({action:'sinkron'},cookie)).data;
+  assert.equal(salinan.koleksi[0].nomorInduk,'001');
+  assert.equal(salinan.peminjaman[0].siswaId,'S-1');
+  assert.ok(!('namaSiswa' in salinan.peminjaman[0]) && !('token' in salinan));
   const keluar = await request({aksi:'keluar'}, cookie);
   assert.match(keluar.headers['Set-Cookie'], /Max-Age=0/);
   const nanti = Date.now() + 9 * 60 * 60 * 1000;

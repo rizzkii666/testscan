@@ -59,7 +59,7 @@ module.exports = async function admin(req, res) {
       return sesi(Date.now() + masaSesi * 1000);
     }
     if (!aktif) return res.status(401).end();
-    if (!['buku', 'peminjaman', 'kembali', 'status'].includes(data.action)) return res.status(400).end();
+    if (!['buku', 'peminjaman', 'kembali', 'status', 'sinkron'].includes(data.action)) return res.status(400).end();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     if (!SHEETS_TOKEN || !SHEETS_WEB_APP_URL) return res.status(503).json({ status: 'error', code: 'lokal' });
     try {
@@ -77,10 +77,21 @@ module.exports = async function admin(req, res) {
         return res.status(502).json({ status: 'error', code: 'versi' });
       }
       const reply = { status: hasil.status };
-      if (['akses', 'sheet', 'konflik', 'berbeda'].includes(hasil.code)) reply.code = hasil.code;
+      if (['akses', 'sheet', 'konflik', 'berbeda', 'dipinjam', 'koleksi', 'tab', 'nomorGanda', 'barisPinjam'].includes(hasil.code)) reply.code = hasil.code;
       if (data.action === 'status' && hasil.status === 'ok') {
         if (!hasil.sheetName) return res.status(502).json({ status: 'error', code: 'versi' });
         reply.sheetName = hasil.sheetName;
+        if (hasil.sinkron === true) reply.sinkron = true;
+      }
+      if (data.action === 'sinkron' && hasil.status === 'ok') {
+        if (!Array.isArray(hasil.koleksi) || !Array.isArray(hasil.peminjaman)) {
+          return res.status(502).json({status: 'error', code: 'versi'});
+        }
+        reply.koleksi = hasil.koleksi.map(({isbn, judul, penulis, penerbit, tahun, mapel, kelas, nomorInduk, tanggalInput}) =>
+          ({isbn, judul, penulis, penerbit, tahun, mapel, kelas, nomorInduk, tanggalInput}));
+        reply.peminjaman = hasil.peminjaman.map(({id, siswaId, nomorInduk, isbn, judul, tanggalPinjam, lamaPinjam, tanggalKembali, status}) =>
+          ({id, siswaId, nomorInduk, isbn, judul, tanggalPinjam, lamaPinjam, tanggalKembali, status}));
+        reply.dilewati = Number(hasil.dilewati) || 0;
       }
       return res.status(200).json(reply);
     } catch (err) {

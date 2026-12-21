@@ -326,6 +326,81 @@ async function runLoanScan() {
   check(!bukuDipilihPinjam && !kodeScanPinjam && !el('cari-buku-pinjam').value, 'reset setelah simpan');
 }
 
+async function runTwoAdmins() {
+  const check = (ok, name) => { if (!ok) throw new Error(name); };
+  const tunggu = () => new Promise(resolve => setTimeout(resolve, 30));
+  const el = id => document.getElementById(id);
+  const profil = {id:'S-123', nama:'Siswa Lokal', kelas:'VII', nis:'01234567890123', arsip:false};
+  const buku = {nomorInduk:'001', isbn:'9780131103627', judul:'Buku Admin A', tanggalInput:'2026-12-21'};
+  const lain = {id:'P77', siswaId:'S-567', ...buku, tanggalPinjam:'2026-12-21', lamaPinjam:7, status:'dipinjam'};
+  const sheet = {status:'ok', koleksi:[buku], peminjaman:[], dilewati:1};
+  const pinjam = () => ambilData(KEY_PINJAM);
+  let gagal = false;
+  let konflik = true;
+  let permintaan = [];
+  tanya = async () => true;
+  await tunggu();
+  check(el('hal-pinjam').querySelector('.info-sinkron').textContent.includes('Apps Script'), 'pemberitahuan deployment lama');
+  simpanData(KEY_SISWA, [profil], KEY_KOLEKSI, [{id:'x', nomorInduk:'002', isbn:'9780306406157', sheets:'jaringan'}]);
+  window.fetch = async (url, config) => {
+    const data = JSON.parse(config.body);
+    permintaan.push(data);
+    if (gagal) throw Error('putus');
+    if (data.action === 'status') return Response.json({status:'ok', sheetName:'Sheet1', sinkron:true});
+    if (data.action === 'sinkron') return Response.json(sheet);
+    if (data.action === 'peminjaman') {
+      if (konflik) {
+        sheet.peminjaman.push(lain);
+        return Response.json({status:'duplicate', code:'dipinjam'});
+      }
+      sheet.peminjaman.push({...lain, id:data.id, siswaId:data.namaSiswa, status:'dipinjam'});
+    }
+    if (data.action === 'kembali') sheet.peminjaman.find(p => p.id === data.id).status = 'kembali';
+    return Response.json({status:'ok'});
+  };
+  gantiHalaman('pinjam');
+  el('hal-pinjam').querySelector('.panel-sinkron button').click();
+  await tunggu();
+  check(ambilData(KEY_KOLEKSI).length === 2 && el('daftar-pilih-buku').children.length === 1, 'buku Sheets tanpa scan, antrean tetap ada');
+  check(el('hal-pinjam').querySelector('.info-sinkron').textContent.includes('1 baris'), 'peringatan baris kosong');
+  cariBukuDariScan(buku.isbn);
+  check(bukuDipilihPinjam?.nomorInduk === '001', 'ISBN dan nol awal');
+  pilihSiswa.value = profil.id;
+  await simpanPinjam();
+  await tunggu();
+  check(pinjam().length === 1 && pinjam()[0].id === lain.id && !bukuDipilihPinjam, 'tolak peminjaman ganda');
+  check(pilihSiswa.value === profil.id && el('list-pinjam-aktif').textContent.includes(lain.siswaId), 'pilihan siswa tetap ada');
+  gagal = true;
+  await kembalikanBuku(lain.id);
+  await tunggu();
+  check(pinjam()[0].status === 'dipinjam', 'gagal sinkron dan gagal kembali mempertahankan data');
+  gagal = false;
+  await kembalikanBuku(lain.id);
+  check(sheet.peminjaman[0].status === 'kembali', 'admin B mengembalikan buku admin A');
+  konflik = false;
+  cariBukuDariScan('001');
+  await Promise.all([simpanPinjam(), simpanPinjam()]);
+  check(pinjam().length === 2 && sheet.peminjaman.length === 2, 'satu peminjaman baru');
+  check(!JSON.stringify(permintaan).includes(profil.nama) && !JSON.stringify(permintaan).includes(profil.nis), 'identitas hanya lokal');
+  sheet.peminjaman[1].status = 'kembali';
+  await sinkronkan(true);
+  check(pinjam()[1].namaSiswa === profil.nama && pinjam()[1].status === 'kembali', 'nama lokal dan status terbaru');
+  check(ambilData(KEY_KOLEKSI).length === 2 && el('daftar-pilih-buku').children.length === 1, 'tidak menggandakan data');
+  cariBukuDariScan('001');
+  sheet.peminjaman[1].status = 'dipinjam';
+  await sinkronkan(true);
+  check(!bukuDipilihPinjam && !el('daftar-pilih-buku').children.length, 'pilihan kedaluwarsa dibatalkan');
+  const draf = {isbn:'9780306406157', judul:'Draf perangkat'};
+  simpanData(KEY_TABEL_INDUK, [...ambilData(KEY_TABEL_INDUK), draf]);
+  sheet.koleksi.push({...draf, nomorInduk:'002', judul:'Judul di Sheets'});
+  await sinkronkan(true);
+  await sinkronkan(true);
+  const lokal = ambilData(KEY_KOLEKSI).filter(k => k.nomorInduk === '002');
+  check(lokal.length === 2 && lokal[0].sheets === 'berbeda' && lokal[0].rincianLokal.judul === draf.judul, 'pertahankan draf berbeda');
+  cariBukuDariScan('002');
+  check(bukuDipilihPinjam?.judul === 'Judul di Sheets', 'hanya versi Sheets bisa dipinjam');
+}
+
 async function runMobileSync() {
   const el = id => document.getElementById(id);
   const check = (ok, name) => { if (!ok) throw new Error(name); };
@@ -411,6 +486,7 @@ async function runMobileSync() {
 for (const [name, run] of [
   ['Alur PustakaSMP di Chrome tanpa akses ke Google Sheets', runInBrowser],
   ['Scan saat pinjam memilih buku tersedia dan mempertahankan data siswa', runLoanScan],
+  ['Dua admin berbagi koleksi, menolak pinjaman ganda dan memproses pengembalian', runTwoAdmins],
   ['Pengiriman dari HP saat offline, koneksi putus, data lama dan nomor bentrok', runMobileSync]
 ]) test(name, { skip: !browser && 'Set CHROME_PATH' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pustaka-test-'));
@@ -418,6 +494,11 @@ for (const [name, run] of [
     const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8')
       .replace(/<script[^>]*src=[^>]*><\/script>/g, '')
       .replace(/const WEB_APP_URL = .*?;/, "const WEB_APP_URL = 'https://example.invalid/exec';")
+      .replace('<script>', run === runTwoAdmins ? `<script>
+        document.body.dataset.sheets = 'server';
+        document.body.dataset.sesi = String(Date.now() + 600000);
+        window.fetch = async () => Response.json({status:'ok', sheetName:'Sheet1'});
+      ` : '<script>')
       .replace('</body>', () => '<script>('+run.toString()+')().then(()=>document.body.textContent="LULUS",e=>document.body.textContent="GAGAL "+e.stack)</script></body>');
     const file = path.join(dir, 'index.html');
     fs.writeFileSync(file, html);

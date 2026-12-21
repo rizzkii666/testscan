@@ -64,6 +64,10 @@
       </div>
       <p class="keterangan-kecil" id="ringkasan-sheets" role="status"></p>
       <p class="keterangan-kecil" id="hasil-cek-sheets" role="status"></p>
+      <div class="panel-sinkron" hidden>
+        <p class="keterangan-kecil info-sinkron" role="status"></p>
+        <button type="button" class="btn btn-sekunder btn-kecil" onclick="sinkronkan(true)">Sinkronkan</button>
+      </div>
       <button class="btn btn-primer btn-kecil" id="ulang-sheets" onclick="kirimBukuTertunda(true)" hidden>Kirim ulang</button>
     </section>
 
@@ -164,6 +168,10 @@
   <!-- ========== KOLEKSI ========== -->
   <div id="hal-koleksi" class="halaman">
     <h1>Daftar Koleksi</h1>
+    <div class="panel-sinkron" hidden>
+      <p class="keterangan-kecil info-sinkron" role="status"></p>
+      <button type="button" class="btn btn-sekunder btn-kecil" onclick="sinkronkan(true)">Sinkronkan</button>
+    </div>
 
     <div class="grup-input" style="margin-bottom:12px;">
       <input type="text" id="cari-koleksi" placeholder="Cari judul, penulis, ISBN, atau no. induk" oninput="renderKoleksi()">
@@ -226,6 +234,10 @@
   <!-- ========== PINJAM ========== -->
   <div id="hal-pinjam" class="halaman">
     <h1>Pinjam &amp; Kembali</h1>
+    <div class="panel-sinkron" hidden>
+      <p class="keterangan-kecil info-sinkron" role="status"></p>
+      <button type="button" class="btn btn-sekunder btn-kecil" onclick="sinkronkan(true)">Sinkronkan</button>
+    </div>
 
     <div class="kartu">
       <h3 style="margin-bottom:10px;">Langkah 1: Pilih Buku</h3>
@@ -408,26 +420,28 @@
         throw err;
       }
     }
-    function simpanData(key, data, keyKedua, dataKedua) {
+    function simpanData(...pasangan) {
       if (document.body.dataset.sesi && Date.now() >= Number(document.body.dataset.sesi)) {
         location.replace('/');
         return false;
       }
-      // Kembalikan nilai pertama bila penulisan koleksi dan master terputus.
+      // Simpan master, eksemplar, dan transaksi bersama agar tetap konsisten.
+      const sebelum = [];
       try {
-        const lama = localStorage.getItem(key);
-        localStorage.setItem(key, JSON.stringify(data));
-        if (keyKedua) {
-          try {
-            localStorage.setItem(keyKedua, JSON.stringify(dataKedua));
-          } catch (err) {
-            if (lama === null) localStorage.removeItem(key);
-            else localStorage.setItem(key, lama);
-            throw err;
-          }
+        for (let i = 0; i < pasangan.length; i += 2) {
+          const key = pasangan[i];
+          const lama = localStorage.getItem(key);
+          const baru = JSON.stringify(pasangan[i + 1]);
+          if (baru === lama) continue;
+          localStorage.setItem(key, baru);
+          sebelum.push([key, lama]);
         }
         return true;
       } catch (err) {
+        for (const [key, lama] of sebelum.reverse()) {
+          if (lama === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, lama);
+        }
         tampilPesan('error', 'Gagal menyimpan perubahan. Periksa ruang dan izin penyimpanan browser.');
         return false;
       }
@@ -452,6 +466,7 @@
       }
       if (nama === 'pengingat') renderPengingat();
       if (nama === 'beranda') { renderRingkasan(); ringkasanSheets(); }
+      if (['koleksi', 'pinjam', 'pengingat'].includes(nama)) sinkronkan();
       window.scrollTo(0, 0);
     }
     function tampilFormManual() {
@@ -1041,6 +1056,11 @@
     }
 
     const pesanSheets = {
+      tab: 'Periksa nama tab koleksi dan baris judul kolom di Google Sheets.',
+      nomorGanda: 'Ada nomor induk ganda di Sheets. Periksa kolom H.',
+      barisPinjam: 'Periksa ID, nomor induk, tanggal, durasi dan status di tab Peminjaman.',
+      koleksi: 'Buku tidak sesuai dengan koleksi di Sheets. Sinkronkan lalu pilih ulang.',
+      dipinjam: 'Buku sudah dipinjamkan oleh admin lain. Pilih eksemplar lain.',
       lokal: 'Hanya di perangkat. Google Sheets belum dikonfigurasi.',
       antre: 'Menunggu pengiriman.',
       terkirim: 'Tercatat di Google Sheets.',
@@ -1087,7 +1107,128 @@
         : pesanSheets[hasil?.status === 'ok' ? 'versi' : statusKiriman(hasil)];
       tombol.disabled = false;
       pemeriksaanProxy = Promise.resolve(siap);
+      if (siap) dukunganSinkron = hasil.sinkron === true;
+      if (!siap) infoSinkron('Belum tersinkron. ' + info.textContent);
+      else if (!dukunganSinkron) infoSinkron('Perbarui deployment Apps Script untuk membaca koleksi bersama.');
+      else await sinkronkan(true);
       return siap;
+    }
+
+    const modeServer = document.body.dataset.sheets === 'server';
+    let dukunganSinkron = false;
+    let sedangSinkron = false;
+    let transaksiAktif = false;
+    let terakhirSinkron = 0;
+    let versiTransaksi = 0;
+
+    function infoSinkron(teks) {
+      for (const el of document.querySelectorAll('.info-sinkron')) el.textContent = teks;
+      for (const btn of document.querySelectorAll('.panel-sinkron button')) btn.disabled = sedangSinkron;
+    }
+
+    function gabungSheets(hasil) {
+      const lama = ambilData(KEY_KOLEKSI);
+      const induk = new Map(ambilData(KEY_TABEL_INDUK).map(b => [bersihkanISBN(b.isbn), b]));
+      const perNomor = new Map(hasil.koleksi.map(b => [b.nomorInduk, b]));
+      const perISBN = new Map(hasil.koleksi.map(b => [bersihkanISBN(b.isbn), b]));
+      const koleksi = [];
+      const idLama = new Map();
+      for (const item of lama) {
+        const baris = perNomor.get(item.nomorInduk);
+        const key = bersihkanISBN(item.isbn);
+        const cocok = baris && key === bersihkanISBN(baris.isbn);
+        const master = item.rincianLokal || induk.get(key);
+        const pembanding = cocok ? baris : perISBN.get(key);
+        const berbeda = item.sheets !== 'terkirim' && master && pembanding &&
+          kolomBuku.some(k => String(master[k] || '').trim() !== String(pembanding[k] || '').trim());
+        if (cocok && !berbeda) {
+          idLama.set(item.nomorInduk, item.id);
+        } else if (item.sheets !== 'terkirim') {
+          // Lindungi rincian draf bila master dengan ISBN yang sama berubah di perangkat lain.
+          if (berbeda) item.rincianLokal = master;
+          if (baris) item.sheets = cocok ? 'berbeda' : 'konflik';
+          koleksi.push(item);
+        }
+      }
+      for (const {nomorInduk, tanggalInput, ...buku} of hasil.koleksi) {
+        induk.set(bersihkanISBN(buku.isbn), buku);
+        const id = idLama.get(nomorInduk) || 'sheet:' + nomorInduk;
+        koleksi.push({id, nomorInduk, tanggalInput, isbn: buku.isbn, status: 'tersedia', sheets: 'terkirim'});
+      }
+
+      const siswa = new Map(ambilData(KEY_SISWA).map(s => [s.id, s]));
+      const pinjam = new Map(ambilData(KEY_PINJAM).map(p => [p.id, p]));
+      for (const p of hasil.peminjaman) {
+        const sebelumnya = pinjam.get(p.id);
+        const lokal = sebelumnya?.siswaId === p.siswaId || !p.siswaId ? sebelumnya : null;
+        const profil = siswa.get(p.siswaId);
+        pinjam.set(p.id, {
+          ...p, bersama: true,
+          namaSiswa: lokal?.namaSiswa || profil?.nama || p.siswaId || 'Peminjam lama',
+          kelasSiswa: lokal?.kelasSiswa || profil?.kelas || '-',
+          nisSiswa: lokal?.nisSiswa || profil?.nis || ''
+        });
+      }
+      // Transaksi lama yang belum pernah terkirim tetap dapat diselesaikan di perangkat asal.
+      const ada = new Set(hasil.peminjaman.map(p => p.id));
+      const riwayat = [...pinjam.values()].filter(p => !p.bersama || ada.has(p.id));
+      return simpanData(KEY_TABEL_INDUK, [...induk.values()], KEY_KOLEKSI, koleksi, KEY_PINJAM, riwayat);
+    }
+
+    function perbaruiTampilan() {
+      renderRingkasan();
+      ringkasanSheets();
+      if (bukuDipilihPinjam) {
+        const pilih = bukuDipilihPinjam;
+        const item = ambilData(KEY_KOLEKSI).find(k => k.id === pilih.id);
+        if (!item || item.sheets !== 'terkirim' || item.isbn !== pilih.isbn ||
+            item.nomorInduk !== pilih.nomorInduk || nomorDipinjam().has(pilih.nomorInduk)) {
+          batalkanPilihanBuku();
+          tampilPesan('peringatan', 'Buku pilihan sudah berubah atau dipinjam. Pilih buku lain.');
+        }
+      }
+      const aktif = document.querySelector('.halaman.aktif')?.id;
+      if (aktif === 'hal-pinjam') { renderPinjamAktif(); renderPilihBuku(); }
+      if (aktif === 'hal-koleksi') renderKoleksi();
+      if (aktif === 'hal-pengingat') renderPengingat();
+      if (aktif === 'hal-siswa') renderSiswa();
+    }
+
+    async function sinkronkan(paksa = false) {
+      if (!modeServer || sedangSinkron || transaksiAktif || sedangKirim) return;
+      if (!navigator.onLine) return infoSinkron('Offline. Data belum diperbarui.');
+      if (!dukunganSinkron) {
+        if (paksa) await cekSheets();
+        return;
+      }
+      if (!paksa && Date.now() - terakhirSinkron < 5000) return;
+      sedangSinkron = true;
+      infoSinkron('Mengambil koleksi dan peminjaman...');
+      const versi = versiTransaksi;
+      try {
+        const hasil = await kirimTransaksi({action: 'sinkron'});
+        // Abaikan hasil pembacaan yang dimulai sebelum penulisan.
+        if (versi !== versiTransaksi || sedangKirim) {
+          infoSinkron('Data berubah. Menunggu sinkronisasi ulang.');
+          return;
+        }
+        if (hasil?.status !== 'ok') {
+          infoSinkron('Sinkronisasi gagal. ' + (pesanSheets[hasil?.code] || pesanSheets.gagal));
+          return;
+        }
+        if (!gabungSheets(hasil)) return infoSinkron('Sinkronisasi gagal. Periksa ruang penyimpanan.');
+        terakhirSinkron = Date.now();
+        perbaruiTampilan();
+        const jam = new Date().toLocaleTimeString('id-ID');
+        infoSinkron(hasil.koleksi.length + ' eksemplar di Sheets. Sinkron pukul ' + jam + '.' +
+          (hasil.dilewati ? ' ' + hasil.dilewati + ' baris dilewati. Periksa ISBN, judul dan nomor induk.' : ''));
+      } catch {
+        infoSinkron('Gagal memuat data. Periksa isi sheet dan penyimpanan browser.');
+      } finally {
+        sedangSinkron = false;
+        for (const btn of document.querySelectorAll('.panel-sinkron button')) btn.disabled = false;
+        if (versi !== versiTransaksi && !transaksiAktif && !sedangKirim) sinkronkan(true);
+      }
     }
 
     let sedangKirim = false;
@@ -1107,7 +1248,7 @@
       else if (tunggu.length) {
         const alasan = navigator.onLine ? pesanSheets[tunggu[0].sheets] : 'Otomatis dicoba saat online.';
         status.textContent = tunggu.length + ' eksemplar belum terkonfirmasi. ' + (sedangKirim ? 'Mengirim...' : alasan);
-      } else if (koleksi.length && !periksa) status.textContent = koleksi.length + ' eksemplar dari perangkat ini sudah dikonfirmasi Sheets.';
+      } else if (koleksi.length && !periksa) status.textContent = koleksi.length + ' eksemplar sudah dikonfirmasi Sheets.';
       else status.textContent = 'Status pengiriman buku dari perangkat ini.';
       if (periksa && sheetsSiap()) status.textContent += ' Periksa ' + periksa + ' eksemplar di menu Koleksi.';
     }
@@ -1126,10 +1267,11 @@
             !dicoba.has(item.id) && (item.sheets === 'antre' ||
               (saatOnline && otomatis.includes(item.sheets)) || (ulang && bisaDiulang(item)))).slice(0, 3);
           if (!batch.length) break;
+          versiTransaksi++;
           const master = new Map(ambilData(KEY_TABEL_INDUK).map(b => [bersihkanISBN(b.isbn), b]));
           const hasil = await Promise.all(batch.map(item => {
             dicoba.add(item.id);
-            const buku = master.get(bersihkanISBN(item.isbn));
+            const buku = item.rincianLokal || master.get(bersihkanISBN(item.isbn));
             if (!buku) return {status: 'error'};
             return kirimTransaksi({ ...buku, action: 'buku', nomorInduk: item.nomorInduk });
           }));
@@ -1149,6 +1291,7 @@
         else if (terkirim) tampilPesan('sukses', terkirim + ' eksemplar dikonfirmasi Google Sheets.');
       } finally {
         sedangKirim = false;
+        if (dicoba.size && dukunganSinkron) sinkronkan(true);
         ringkasanSheets();
         if (document.getElementById('hal-koleksi').classList.contains('aktif')) renderKoleksi();
       }
@@ -1200,8 +1343,8 @@
       const grupISBN = {};
       const perIsbn = new Map(induk.map(b => [bersihkanISBN(b.isbn), b]));
       koleksi.forEach(item => {
-        const key = bersihkanISBN(item.isbn);
-        if (!grupISBN[key]) grupISBN[key] = { isbn: item.isbn, items: [], buku: perIsbn.get(key) };
+        const key = item.rincianLokal ? 'lokal:' + item.id : bersihkanISBN(item.isbn);
+        if (!grupISBN[key]) grupISBN[key] = { isbn: item.isbn, items: [], buku: item.rincianLokal || perIsbn.get(key) };
         grupISBN[key].items.push(item);
       });
       let hasil = Object.values(grupISBN);
@@ -1253,8 +1396,10 @@
         status.append(info, kirim);
         pilihan.onchange = () => {
           const item = terpilih();
-          btnHapus.disabled = dipinjam.has(item.nomorInduk);
-          info.textContent = pesanSheets[item.sheets] || pesanSheets.lama;
+          const bersama = dukunganSinkron && item.sheets === 'terkirim';
+          btnEdit.disabled = bersama;
+          btnHapus.disabled = bersama || dipinjam.has(item.nomorInduk);
+          info.textContent = bersama ? 'Untuk mengubah atau menghapus, perbarui baris di Sheets lalu sinkronkan.' : pesanSheets[item.sheets] || pesanSheets.lama;
           kirim.hidden = item.sheets === 'terkirim' || !sheetsSiap();
           kirim.disabled = sedangKirim;
         };
@@ -1276,7 +1421,7 @@
       const baris = [header.join(',')];
       const dipinjam = nomorDipinjam();
       koleksi.forEach(item => {
-        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
+        const buku = item.rincianLokal || induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
         baris.push([csvCell(item.nomorInduk), csvCell(item.isbn), csvCell(buku?.judul), csvCell(buku?.penulis), csvCell(buku?.penerbit), csvCell(buku?.tahun), csvCell(buku?.kelas), csvCell(buku?.mapel), csvCell(dipinjam.has(item.nomorInduk) ? 'dipinjam' : 'tersedia'), csvCell(item.tanggalInput ? new Date(item.tanggalInput).toLocaleString('id-ID') : '')].join(','));
       });
       const csv = '\uFEFF' + baris.join(String.fromCharCode(10));
@@ -1571,6 +1716,7 @@
       const bukuUntuk = item => induk.get(bersihkanISBN(item.isbn));
       const dipinjam = nomorDipinjam();
       const cocok = koleksi.filter(item => {
+        if (dukunganSinkron && item.sheets !== 'terkirim') return false;
         if (!keyword) return true;
         if (isbn.valid && bersihkanISBN(item.isbn) === isbn.isbn13) return true;
         if (kodeScanPinjam) return item.nomorInduk.toLowerCase() === keyword;
@@ -1584,8 +1730,8 @@
       if (!tersedia.length) {
         if (!cocok.length) {
           infoBukuPinjam.textContent = keyword
-            ? 'Buku tidak ditemukan di koleksi perangkat ini. Coba cari judul atau nomor induk.'
-            : 'Belum ada buku di koleksi perangkat ini.';
+            ? 'Buku tidak ditemukan. Coba cari judul atau nomor induk.'
+            : 'Belum ada buku di koleksi.';
         } else {
           infoBukuPinjam.textContent = cocok.length === 1
             ? 'Buku ini sedang dipinjam.'
@@ -1660,7 +1806,32 @@
       const b = new Date(tgl2); b.setHours(0,0,0,0);
       return Math.round((b - a) / (1000 * 60 * 60 * 24));
     }
+    async function catatSirkulasi(payload) {
+      if (transaksiAktif) return false;
+      if (!navigator.onLine) {
+        tampilPesan('error', 'Sambungkan internet untuk mencatat peminjaman atau pengembalian.');
+        return false;
+      }
+      transaksiAktif = true;
+      versiTransaksi++;
+      const tombol = document.getElementById('btn-simpan-pinjam');
+      tombol.disabled = true;
+      tampilPesan('info', 'Menunggu konfirmasi Google Sheets...');
+      let berhasil = false;
+      try {
+        const hasil = await kirimTransaksi(payload);
+        berhasil = hasil?.status === 'ok';
+        if (!berhasil) tampilPesan('error', pesanSheets[hasil?.code] || 'Transaksi belum terkonfirmasi. Periksa tab Peminjaman.');
+        return berhasil;
+      } finally {
+        tombol.disabled = false;
+        transaksiAktif = false;
+        if (!berhasil && dukunganSinkron) sinkronkan(true);
+      }
+    }
+
     async function simpanPinjam() {
+      if (transaksiAktif) return;
       const siswa = ambilData(KEY_SISWA).find(s => !s.arsip && s.id === pilihSiswa.value);
       const tanggalPinjam = document.getElementById('tanggal-pinjam').value;
       const lamaPinjam = Number(document.getElementById('lama-pinjam').value);
@@ -1680,19 +1851,27 @@
 
       const pinjam = ambilData(KEY_PINJAM);
       const item = ambilData(KEY_KOLEKSI).find(k => k.id === bukuDipilihPinjam.id);
-      if (!item || item.nomorInduk !== bukuDipilihPinjam.nomorInduk || nomorDipinjam(pinjam).has(item.nomorInduk)) {
+      if (!item || item.isbn !== bukuDipilihPinjam.isbn || (dukunganSinkron && item.sheets !== 'terkirim') ||
+          item.nomorInduk !== bukuDipilihPinjam.nomorInduk || nomorDipinjam(pinjam).has(item.nomorInduk)) {
         batalkanPilihanBuku();
         renderPilihBuku();
         tampilPesan('error', 'Buku telah berubah atau sedang dipinjam. Pilih kembali buku yang tersedia.');
         return;
       }
-      const id = 'P' + Date.now();
+      const id = 'P' + Date.now() + '-' + crypto.getRandomValues(new Uint32Array(2)).join('-');
       const data = { id, siswaId, namaSiswa, kelasSiswa, nisSiswa: siswa.nis, nomorInduk: bukuDipilihPinjam.nomorInduk, isbn: bukuDipilihPinjam.isbn, judul: bukuDipilihPinjam.judul, tanggalPinjam, lamaPinjam, tanggalKembali: null, status: 'dipinjam' };
-      pinjam.push(data);
-      if (!simpanData(KEY_PINJAM, pinjam)) return;
-
-      // Identitas siswa tetap di perangkat admin. Gunakan ID internal untuk salinan di Sheets.
-      kirimKeSheets([{ action: 'peminjaman', id, namaSiswa: siswaId, kelasSiswa: '-', nomorInduk: bukuDipilihPinjam.nomorInduk, isbn: bukuDipilihPinjam.isbn, judul: bukuDipilihPinjam.judul, tanggalPinjam: String(tanggalPinjam), lamaPinjam: String(lamaPinjam) }]);
+      // Kirim hanya ID internal. Di Vercel, tunggu persetujuan server sebelum mencatat transaksi.
+      const payload = {action: 'peminjaman', id, namaSiswa: siswaId, kelasSiswa: '-', nomorInduk: data.nomorInduk,
+        isbn: data.isbn, judul: data.judul, tanggalPinjam, lamaPinjam: String(lamaPinjam)};
+      if (modeServer) {
+        if (!await catatSirkulasi(payload)) return;
+        data.bersama = true;
+      }
+      if (!simpanData(KEY_PINJAM, [...ambilData(KEY_PINJAM), data])) {
+        if (modeServer) sinkronkan(true);
+        return;
+      }
+      if (!modeServer) kirimKeSheets([payload]);
 
       tampilPesan('sukses', 'Peminjaman berhasil disimpan!');
       cariPeminjam.value = '';
@@ -1717,14 +1896,20 @@
       if (!transaksi) return;
       const ya = await tanya('Catat pengembalian ' + transaksi.judul + ' (' + transaksi.nomorInduk + ') dari ' + transaksi.namaSiswa + ' kelas ' + transaksi.kelasSiswa + '?');
       if (!ya) return;
+      const payload = {action: 'kembali', id, nomorInduk: transaksi.nomorInduk};
+      const hanyaLokal = terakhirSinkron && !transaksi.bersama;
+      if (modeServer && !hanyaLokal && !await catatSirkulasi(payload)) return;
       let pinjam = ambilData(KEY_PINJAM);
       const idxItem = pinjam.findIndex(p => p.id === id);
       if (idxItem === -1 || pinjam[idxItem].status !== 'dipinjam') return;
       pinjam[idxItem].status = 'kembali';
       pinjam[idxItem].tanggalKembali = new Date().toISOString();
-      if (!simpanData(KEY_PINJAM, pinjam)) return;
-      kirimKeSheets([{ action: 'kembali', id }]);
-      tampilPesan('sukses', 'Buku berhasil dikembalikan.');
+      if (!simpanData(KEY_PINJAM, pinjam)) {
+        if (modeServer) sinkronkan(true);
+        return;
+      }
+      if (!modeServer) kirimKeSheets([payload]);
+      tampilPesan('sukses', hanyaLokal ? 'Pengembalian transaksi lokal disimpan di perangkat ini.' : 'Buku berhasil dikembalikan.');
       renderPinjamAktif();
       renderPilihBuku();
       renderPengingat();
@@ -1827,7 +2012,7 @@
       const induk = ambilData(KEY_TABEL_INDUK);
       const item = koleksi.find(k => k.id === id);
       if (!item) return;
-      const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
+      const buku = item.rincianLokal || induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
       if (!buku) return;
       editIdSaatIni = id;
       document.getElementById('edit-isbn').value = item.isbn;
@@ -1863,6 +2048,11 @@
       let induk = ambilData(KEY_TABEL_INDUK);
       const itemIndex = koleksi.findIndex(k => k.id === editIdSaatIni);
       if (itemIndex === -1) { tutupModalEdit(); return; }
+      if (dukunganSinkron && koleksi[itemIndex].sheets === 'terkirim') {
+        tutupModalEdit();
+        tampilPesan('peringatan', 'Buku sudah tercatat. Ubah data di Google Sheets lalu sinkronkan.');
+        return;
+      }
       const isbn = koleksi[itemIndex].isbn;
       const lama = koleksi[itemIndex].nomorInduk;
       if (nomorInduk !== lama) {
@@ -1877,14 +2067,19 @@
       const indukIndex = induk.findIndex(b => bersihkanISBN(b.isbn) === bersihkanISBN(isbn));
       if (indukIndex === -1) { tampilPesan('error', 'Data master buku tidak ditemukan.'); return; }
       const revisi = { isbn, judul, penulis, penerbit, tahun, mapel, kelas };
-      const berubah = kolomBuku.some(nama => revisi[nama] !== induk[indukIndex][nama]);
+      const adaBersama = dukunganSinkron && koleksi.some(k => k.sheets === 'terkirim' && bersihkanISBN(k.isbn) === bersihkanISBN(isbn));
+      const berubah = !adaBersama && kolomBuku.some(nama => revisi[nama] !== induk[indukIndex][nama]);
       for (const k of koleksi) {
         if ((k.id === editIdSaatIni && nomorInduk !== lama) ||
             (berubah && bersihkanISBN(k.isbn) === bersihkanISBN(isbn))) {
           if (k.sheets !== 'antre' || sedangKirim) k.sheets = 'edit';
         }
       }
-      induk[indukIndex] = revisi;
+      if (adaBersama) koleksi[itemIndex].rincianLokal = revisi;
+      else {
+        delete koleksi[itemIndex].rincianLokal;
+        induk[indukIndex] = revisi;
+      }
       if (!simpanData(KEY_TABEL_INDUK, induk, KEY_KOLEKSI, koleksi)) return;
       if (bukuDipilihPinjam?.id === editIdSaatIni) batalkanPilihanBuku();
       tutupModalEdit();
@@ -1902,7 +2097,8 @@
       const ya = await tanya('Yakin hapus buku dengan nomor induk "' + item.nomorInduk + '"?');
       if (!ya) return;
       const terbaru = ambilData(KEY_KOLEKSI);
-      if (!terbaru.some(k => k.id === id && k.nomorInduk === item.nomorInduk) || nomorDipinjam().has(item.nomorInduk)) {
+      if (!terbaru.some(k => k.id === id && k.nomorInduk === item.nomorInduk &&
+          !(dukunganSinkron && k.sheets === 'terkirim')) || nomorDipinjam().has(item.nomorInduk)) {
         tampilPesan('error', 'Buku telah berubah atau sedang dipinjam. Penghapusan dibatalkan.');
         renderKoleksi();
         return;
@@ -1949,7 +2145,9 @@
     window.addEventListener('online', () => {
       updateOfflineStatus();
       pemeriksaanProxy = null;
-      kirimBukuTertunda(false, true);
+      kirimBukuTertunda(false, true).then(() => {
+        if (modeServer) proxyIsbnSiap();
+      });
     });
     window.addEventListener('offline', () => { updateOfflineStatus(); ringkasanSheets(); });
     window.addEventListener('pageshow', e => {
@@ -1979,7 +2177,15 @@
       updateOfflineStatus();
       renderRingkasan();
       kirimBukuTertunda(false, true);
-      if (navigator.onLine && document.body.dataset.sheets === 'server') proxyIsbnSiap();
+      if (modeServer) {
+        for (const panel of document.querySelectorAll('.panel-sinkron')) panel.hidden = false;
+        infoSinkron(navigator.onLine ? 'Memeriksa koneksi...' : 'Offline. Data belum diperbarui.');
+        if (navigator.onLine) proxyIsbnSiap();
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) sinkronkan();
+        });
+        setInterval(() => { if (!document.hidden) sinkronkan(); }, 60000);
+      }
       console.log('PustakaSMP siap.');
       console.log('Tip: Panggil seedDataContoh() di console untuk memuat data contoh.');
     })();
