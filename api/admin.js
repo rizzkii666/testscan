@@ -28,7 +28,8 @@ module.exports = async function admin(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  // Formulir POST perlu mengirim Origin ke situs ini untuk pemeriksaan di bawah.
+  res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   const { ADMIN_PASSWORD: sandi, SESSION_SECRET: kunci, SHEETS_TOKEN, SHEETS_WEB_APP_URL } = process.env;
   if (!sandi || sandi.length < 12 || sandi.length > 256 || !kunci || kunci.length < 32) {
@@ -46,7 +47,9 @@ module.exports = async function admin(req, res) {
   };
 
   if (req.method === 'POST') {
-    if (req.headers.origin !== 'https://' + req.headers.host) return res.status(403).end();
+    if (req.headers.origin !== 'https://' + req.headers.host) {
+      return res.status(403).end(halamanMasuk('Asal permintaan tidak dapat diverifikasi. Buka situs ini langsung di browser, lalu masuk kembali.'));
+    }
     const data = req.body || {};
     if (data.aksi === 'keluar') return sesi(0);
     if (data.aksi === 'masuk') {

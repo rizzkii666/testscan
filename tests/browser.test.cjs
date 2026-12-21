@@ -12,6 +12,38 @@ const browser = process.env.CHROME_PATH || [
   '/usr/bin/google-chrome', '/usr/bin/chromium'
 ].find(file => fs.existsSync(file));
 
+test('Chrome mengirim Origin saat menekan Masuk dari halaman admin', { skip: !browser && 'Set CHROME_PATH' }, async t => {
+  const http = require('node:http');
+  const admin = require('../api/admin');
+  const jalankan = require('node:util').promisify(require('node:child_process').execFile);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pustaka-login-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  process.env.ADMIN_PASSWORD = 'sandi-hanya-untuk-uji';
+  process.env.SESSION_SECRET = 'hanya-untuk-uji-jangan-digunakan-di-server';
+  let origin;
+  const server = http.createServer((req, res) => {
+    if (req.url !== '/') { res.writeHead(204).end(); return; }
+    if (req.method === 'POST') {
+      origin = req.headers.origin;
+      req.resume();
+      res.end('Selesai');
+      return;
+    }
+    // Gunakan header dan formulir asli. Biarkan Chrome membuat header POST.
+    const kirim = res.end.bind(res);
+    res.status = code => { res.statusCode = code; return res; };
+    res.end = html => kirim(html.replace('</body>',
+      '<script>document.querySelector("#sandi").value="uji"; document.querySelector("form button").click()</script></body>'));
+    admin(req, res);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const url = 'http://127.0.0.1:' + server.address().port;
+  await jalankan(browser, ['--headless', '--disable-background-networking', '--user-data-dir=' + dir,
+    '--virtual-time-budget=2000', '--dump-dom', url], {timeout:30000, windowsHide:true});
+  assert.equal(origin, url);
+});
+
 async function runInBrowser() {
   const el = id => document.getElementById(id);
   const check = (ok, name) => { if (!ok) throw new Error(name); };

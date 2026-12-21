@@ -34,6 +34,10 @@ test('Halaman dan transaksi admin memerlukan sesi yang valid', async t => {
   assert.equal((await request(transaksi)).code, 401);
   assert.equal((await request({...masuk, sandi:'salah'})).code, 401);
   assert.equal((await request(masuk, '', 'https://lain.test')).code, 403);
+  const asalKosong = await request(masuk, '', 'null');
+  assert.equal(asalKosong.code, 403);
+  assert.match(asalKosong.html, /masuk kembali/);
+  assert.equal(asalKosong.headers['Set-Cookie'], undefined);
   const login = await request(masuk);
   assert.equal(login.code, 303);
   assert.match(login.headers['Set-Cookie'], /HttpOnly; Secure; SameSite=Strict/);
