@@ -7,6 +7,7 @@ const path = require('node:path');
 function backend(file) {
   const sheets = {};
   const ss = {
+    getSpreadsheetTimeZone: () => 'Asia/Jakarta',
     getSheetByName: name => sheets[name],
     insertSheet(name) {
       const rows = [];
@@ -37,6 +38,8 @@ function backend(file) {
     }
   };
   const context = vm.createContext({
+    Date,
+    Utilities: {formatDate: d => d.toISOString().slice(0,10)},
     PropertiesService: {getScriptProperties: () => ({ getProperty: () => null })},
     SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss, flush() {} },
     LockService: {getScriptLock: () => ({ waitLock() {}, releaseLock() {} })},
@@ -90,6 +93,39 @@ test('Token Apps Script menutup akses tulis langsung dan menerima server admin',
   data.action = 'status';
   assert.equal(post('rahasia-uji').totalRecords, 1);
   assert.equal(sheets.Sheet1.rows.length, 2);
+});
+
+test('Dua admin berbagi koleksi dan status, satu eksemplar hanya bisa dipinjam sekali', () => {
+  const {context, ss, sheets} = backend('google-apps-script.gs');
+  context.PropertiesService.getScriptProperties = () => ({getProperty: () => 'uji'});
+  const post = (action, data={}) => JSON.parse(context.doPost({postData:{
+    contents:JSON.stringify({action,token:'uji',...data})
+  }}).text);
+  assert.equal(post('status').sinkron, true);
+  assert.equal(post('sinkron',{token:'lain'}).status, 'error');
+  assert.equal(JSON.parse(context.doGet({parameter:{action:'sinkron'}}).text).status,'error');
+  assert.equal(post('sinkron').code,'tab');
+  const buku = {isbn:'9780131103627', nomorInduk:'001', judul:'Contoh'};
+  assert.equal(post('buku',buku).status, 'ok');
+  sheets.Sheet1.appendRow(['9780201633610','Diisi manual','','','','','','002','']);
+  sheets.Sheet1.appendRow(['','','','','','','','','']);
+  const hasil = post('sinkron');
+  assert.equal(hasil.koleksi.length,2);
+  assert.equal(hasil.koleksi[1].nomorInduk, '002');
+  assert.equal(hasil.dilewati,1);
+  const pinjam = {...buku,id:'P1',namaSiswa:'S-123-4-5',kelasSiswa:'-',tanggalPinjam:'2026-12-21',lamaPinjam:'7'};
+  assert.equal(post('peminjaman',{...pinjam,nomorInduk:'003'}).code,'koleksi');
+  assert.equal(post('peminjaman',pinjam).status,'ok');
+  assert.equal(post('peminjaman',pinjam).existing,true);
+  assert.equal(post('peminjaman',{...pinjam,id:'P2'}).code,'dipinjam');
+  assert.equal(post('sinkron').peminjaman[0].status,'dipinjam');
+  assert.equal(post('kembali',{id:'P1',nomorInduk:'001'}).status,'ok');
+  assert.equal(post('kembali',{id:'P1'}).existing,true);
+  assert.equal(post('sinkron').peminjaman[0].status,'kembali');
+  assert.equal(post('peminjaman',{...pinjam,id:'P2',namaSiswa:'Nama privat'}).status,'ok');
+  assert.ok(!JSON.stringify(post('sinkron')).includes('Nama privat'));
+  ss.getSheetByName('Sheet1').appendRow(['9780201633610','Duplikat','','','','','','002','']);
+  assert.equal(post('sinkron').code,'nomorGanda');
 });
 
 test('Backend JSON lama bisa merespons dan menyimpan ke sheet kosong', () => {

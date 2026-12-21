@@ -11,7 +11,7 @@ function doPost(e) {
   } catch {
     return jsonpResponse(null, {status: 'error'});
   }
-  if (!token || !data || data.token !== token || !['buku', 'peminjaman', 'kembali', 'status'].includes(data.action)) {
+  if (!token || !data || data.token !== token || !['buku', 'peminjaman', 'kembali', 'status', 'sinkron'].includes(data.action)) {
     return jsonpResponse(null, {status: 'error', code: 'akses', message: 'Akses ditolak'});
   }
   delete data.token;
@@ -32,17 +32,21 @@ function prosesPermintaan(p, dariAdmin) {
     if (action === 'status') {
       const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SHEET_NAME_BUKU);
       return jsonpResponse(p.callback, {
-        status: 'ok', sheetName: SHEET_NAME_BUKU,
+        status: 'ok', sheetName: SHEET_NAME_BUKU, sinkron: dariAdmin,
         totalRecords: sheet ? Math.max(sheet.getLastRow() - 1, 0) : 0
       });
     }
-    if (['buku', 'peminjaman', 'kembali'].includes(action)) {
+    if (action === 'sinkron' && !dariAdmin) {
+      return jsonpResponse(null, {status: 'error', code: 'akses'});
+    }
+    if (['buku', 'peminjaman', 'kembali', 'sinkron'].includes(action)) {
       if (!dariAdmin && PropertiesService.getScriptProperties().getProperty('SHEETS_TOKEN')) {
         return jsonpResponse(p.callback, {status: 'error', code: 'akses', message: 'Gunakan aplikasi admin'});
       }
       const lock = LockService.getScriptLock();
       lock.waitLock(10000);
       try {
+        if (action === 'sinkron') return bacaSirkulasi();
         if (action === 'peminjaman') return handlePeminjaman(p);
         if (action === 'kembali') return handleKembali(p);
         return handleBuku(p);
@@ -60,8 +64,62 @@ function prosesPermintaan(p, dariAdmin) {
     return jsonpResponse(p.callback, {status: 'error', message: 'Unknown action: ' + action});
 
   } catch (err) {
-    return jsonpResponse(p.callback, {status: 'error', code: 'sheet', message: 'Permintaan gagal. Periksa konfigurasi dan log Apps Script.'});
+    const code = err.message === 'nomorGanda' || err.message === 'barisPinjam' ? err.message : 'sheet';
+    return jsonpResponse(p.callback, {status: 'error', code, message: 'Permintaan gagal. Periksa konfigurasi dan log Apps Script.'});
   }
+}
+
+// Hanya untuk POST bertoken di dalam kunci skrip. Kolom identitas lama
+// mungkin berisi nama siswa. Jangan sertakan nama, kelas, atau NIS dalam respons.
+function bacaSirkulasi() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const buku = ss.getSheetByName(SHEET_NAME_BUKU);
+  const pinjam = ss.getSheetByName(SHEET_NAME_PINJAM);
+  if (!buku || buku.getLastRow() < 1) {
+    return jsonpResponse(null, {status: 'error', code: 'tab'});
+  }
+  const zona = ss.getSpreadsheetTimeZone();
+  const tanggal = nilai => nilai instanceof Date
+    ? Utilities.formatDate(nilai, zona, 'yyyy-MM-dd') : String(nilai || '').trim();
+  const koleksi = [];
+  const peminjaman = [];
+  const nomor = new Set();
+  let dilewati = 0;
+  const barisBuku = buku.getLastRow() - 1;
+  if (barisBuku) {
+    const rentang = buku.getRange(2, 1, barisBuku, 9);
+    const mentah = rentang.getValues();
+    rentang.getDisplayValues().forEach((row, i) => {
+      const [isbn, judul, penulis, penerbit, tahun, mapel, kelas, nomorInduk] = row.map(v => v.trim());
+      if (!isbn || !judul || !nomorInduk) { dilewati++; return; }
+      if (nomor.has(nomorInduk)) throw new Error('nomorGanda');
+      nomor.add(nomorInduk);
+      koleksi.push({isbn, judul, penulis, penerbit, tahun, mapel, kelas, nomorInduk,
+        tanggalInput: tanggal(mentah[i][8])});
+    });
+  }
+  const barisPinjam = pinjam ? pinjam.getLastRow() - 1 : 0;
+  if (barisPinjam > 0) {
+    const rentang = pinjam.getRange(2, 1, barisPinjam, 10);
+    const mentah = rentang.getValues();
+    rentang.getDisplayValues().forEach((row, i) => {
+      const [id, anggota, , nomorInduk, isbn, judul, , lama, , kondisi] = row.map(v => v.trim());
+      if (!id && !nomorInduk) return;
+      const status = kondisi.toLowerCase();
+      const tanggalPinjam = tanggal(mentah[i][6]);
+      if (!id || !nomorInduk || !['dipinjam','kembali'].includes(status) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(tanggalPinjam) || !Number.isFinite(Date.parse(tanggalPinjam)) ||
+          !Number.isInteger(Number(lama)) || Number(lama) < 1) {
+        throw new Error('barisPinjam');
+      }
+      peminjaman.push({
+        id, siswaId: /^S-\d+(?:-\d+)*$/.test(anggota) ? anggota : '',
+        nomorInduk, isbn, judul, tanggalPinjam, lamaPinjam: Number(lama),
+        tanggalKembali: tanggal(mentah[i][8]) || null, status
+      });
+    });
+  }
+  return jsonpResponse(null, {status: 'ok', koleksi, peminjaman, dilewati});
 }
 
 function tulisBaris(sheet, baris, kolomTeks) {
@@ -149,6 +207,17 @@ function handlePeminjaman(p) {
   };
 
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  // Periksa lagi saat menulis, karena admin lain bisa mengubah koleksi
+  // setelah peminjam memilih eksemplar.
+  const buku = ss.getSheetByName(SHEET_NAME_BUKU);
+  const katalog = buku && buku.getLastRow() > 1
+    ? buku.getRange(2, 1, buku.getLastRow() - 1, 8).getDisplayValues() : [];
+  const cocok = katalog.filter(r => r[7].trim() === data.nomorInduk);
+  const kode = nilai => String(nilai).replace(/[\s-]/g, '').toUpperCase();
+  if (cocok.length !== 1 || !data.isbn || kode(cocok[0][0]) !== kode(data.isbn)) {
+    return jsonpResponse(p.callback, {status: 'error', code: 'koleksi'});
+  }
+  data.judul = cocok[0][1];
   let sheet = ss.getSheetByName(SHEET_NAME_PINJAM);
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_NAME_PINJAM);
@@ -160,10 +229,12 @@ function handlePeminjaman(p) {
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
     const values = sheet.getRange(2, 1, lastRow - 1, 10).getDisplayValues();
-    const dup = values.some(r => r[0] === data.id ||
-      (r[3] === data.nomorInduk && r[9] === 'dipinjam'));
-    if (dup) {
-      return jsonpResponse(p.callback, {status: 'duplicate', message: 'Peminjaman sudah tercatat'});
+    const lama = values.find(r => r[0] === data.id);
+    if (lama && lama[1] === data.namaSiswa && lama[3] === data.nomorInduk && lama[9] === 'dipinjam') {
+      return jsonpResponse(p.callback, {status: 'ok', existing: true});
+    }
+    if (lama || values.some(r => r[3].trim() === data.nomorInduk && r[9].trim().toLowerCase() === 'dipinjam')) {
+      return jsonpResponse(p.callback, {status: 'duplicate', code: 'dipinjam'});
     }
   }
 
@@ -203,12 +274,20 @@ function handleKembali(p) {
   const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
   let rowIndex = -1;
   for (let i = 0; i < ids.length; i++) {
-    if (ids[i][0] === id) {
+    if (String(ids[i][0]).trim() === id) {
       rowIndex = i + 2; break; }
   }
 
   if (rowIndex === -1) {
     return jsonpResponse(p.callback, {status: 'error', message: 'ID tidak ditemukan'});
+  }
+
+  const baris = sheet.getRange(rowIndex, 1, 1, 10).getDisplayValues()[0];
+  if (p.nomorInduk && baris[3].trim() !== p.nomorInduk) {
+    return jsonpResponse(p.callback, {status: 'error', code: 'koleksi'});
+  }
+  if (baris[9].trim().toLowerCase() === 'kembali') {
+    return jsonpResponse(p.callback, {status: 'ok', existing: true});
   }
 
   // Update kolom Tanggal Kembali (I) dan Status (J)
