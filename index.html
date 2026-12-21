@@ -665,6 +665,7 @@
         return null;
       }
       console.log('[ISBN] Mencari ke Perpusnas via proxy:', isbn13);
+      if (!await proxyIsbnSiap()) return null;
       const json = await kirimJSONP({ action: 'perpusnas', isbn: isbn13 });
       console.log('[ISBN] Response Perpusnas:', json);
       if (json && json.status === 'ok' && json.data?.judul) {
@@ -688,7 +689,7 @@
     }
     async function cariGoogleBooks(isbn13) {
       // Coba proxy Apps Script dulu (bisa pakai API Key, rate limit lebih tinggi)
-      if (WEB_APP_URL && !WEB_APP_URL.includes('XXXXXXXX') && !WEB_APP_URL.includes('PASTE_URL')) {
+      if (WEB_APP_URL && !WEB_APP_URL.includes('XXXXXXXX') && !WEB_APP_URL.includes('PASTE_URL') && await proxyIsbnSiap()) {
         try {
           console.log('[ISBN] Mencari ke Google Books via proxy Apps Script:', isbn13);
           const json = await kirimJSONP({ action: 'gb_proxy', isbn: isbn13 });
@@ -1028,7 +1029,7 @@
       konflik: 'Nomor induk dipakai ISBN lain di Sheets. Periksa nomor induk.',
       berbeda: 'ISBN dan nomor induk sudah ada, tetapi rincian berbeda. Periksa baris di Sheets.',
       akses: 'Akses ditolak. Periksa izin Web App dan SHEETS_TOKEN.',
-      versi: 'Respons tidak sesuai. Periksa URL /exec dan versi Apps Script.',
+      versi: 'Google Sheets belum terhubung. Periksa URL /exec dan perbarui Apps Script ke versi dengan doPost.',
       sheet: 'Periksa ID spreadsheet, izin, dan log Apps Script.',
       sesi: 'Masuk kembali sebagai admin.',
       server: 'Server tidak dapat menghubungi Apps Script.',
@@ -1045,6 +1046,16 @@
       return 'gagal';
     }
 
+    // Skrip lama dapat menulis baris pada setiap GET, termasuk permintaan pencarian.
+    // Di Vercel, periksa kompatibilitas lewat POST sebelum menggunakan JSONP.
+    let pemeriksaanProxy;
+    function proxyIsbnSiap() {
+      if (!document.body.dataset.sesi) return Promise.resolve(true);
+      if (document.body.dataset.sheets !== 'server') return Promise.resolve(false);
+      if (!pemeriksaanProxy) pemeriksaanProxy = cekSheets();
+      return pemeriksaanProxy;
+    }
+
     async function cekSheets() {
       const tombol = document.getElementById('cek-sheets');
       const info = document.getElementById('hasil-cek-sheets');
@@ -1052,10 +1063,13 @@
       tombol.disabled = true;
       info.textContent = 'Memeriksa koneksi...';
       const hasil = await kirimTransaksi({ action: 'status' });
-      info.textContent = hasil?.status === 'ok' && hasil.sheetName
+      const siap = hasil?.status === 'ok' && Boolean(hasil.sheetName);
+      info.textContent = siap
         ? 'Terhubung ke tab ' + hasil.sheetName + '.'
         : pesanSheets[hasil?.status === 'ok' ? 'versi' : statusKiriman(hasil)];
       tombol.disabled = false;
+      pemeriksaanProxy = Promise.resolve(siap);
+      return siap;
     }
 
     let sedangKirim = false;
@@ -1862,6 +1876,7 @@
     }
     window.addEventListener('online', () => {
       updateOfflineStatus();
+      pemeriksaanProxy = null;
       kirimBukuTertunda(false, true);
     });
     window.addEventListener('offline', () => { updateOfflineStatus(); ringkasanSheets(); });
@@ -1892,6 +1907,7 @@
       updateOfflineStatus();
       renderRingkasan();
       kirimBukuTertunda(false, true);
+      if (navigator.onLine && document.body.dataset.sheets === 'server') proxyIsbnSiap();
       console.log('PustakaSMP siap.');
       console.log('Tip: Panggil seedDataContoh() di console untuk memuat data contoh.');
     })();

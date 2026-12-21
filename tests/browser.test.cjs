@@ -279,6 +279,19 @@ async function runMobileSync() {
   document.querySelector('.status-kiriman button').click();
   await tunggu();
   check(koleksi()[0].sheets === 'akses', 'kirim manual eksemplar lama');
+  const fetchAsli = window.fetch;
+  const lookup = [];
+  window.fetch = async url => {
+    lookup.push(url);
+    if (url === '/api/admin') return Response.json({status:'error', code:'versi'}, {status:502});
+    return Response.json({totalItems:0});
+  };
+  document.head.appendChild = () => { throw Error('GET ke skrip lama'); };
+  pemeriksaanProxy = null;
+  check(await cariPerpusnas('9780131103627') === null, 'lewati skrip lama');
+  await cariGoogleBooks('9780131103627');
+  check(lookup.length === 2 && lookup[1].startsWith('https://www.googleapis.com/books/'), 'pencarian langsung saat doPost tidak ada');
+  window.fetch = fetchAsli;
   document.body.dataset.sheets = 'lokal';
   await buku('HP-003');
   check(koleksi()[2].sheets === 'lokal' && panggilan.length === 5, 'mode lokal');
