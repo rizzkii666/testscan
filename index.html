@@ -2,270 +2,299 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>PustakaSMP - Pendataan Buku</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #f0f2f5; color: #333; font-size: 16px; line-height: 1.5;
-      -webkit-text-size-adjust: 100%;
-    }
-    nav {
-      position: fixed; bottom: 0; left: 0; right: 0;
-      background: #fff; border-top: 1px solid #ddd;
-      display: flex; justify-content: space-around; padding: 8px 0; z-index: 1000;
-    }
-    nav button {
-      background: none; border: none; font-size: 13px; color: #666;
-      display: flex; flex-direction: column; align-items: center; gap: 4px;
-      padding: 4px 16px; cursor: pointer;
-    }
-    nav button svg { width: 24px; height: 24px; }
-    nav button.aktif { color: #1976d2; font-weight: 600; }
-    .halaman {
-      display: none; padding: 16px 16px 90px 16px;
-      max-width: 600px; margin: 0 auto; min-height: 100vh;
-    }
-    .halaman.aktif { display: block; }
-    h1 { font-size: 20px; margin-bottom: 16px; color: #1976d2; }
-    h2 { font-size: 18px; margin: 16px 0 8px; }
-    .kartu {
-      background: #fff; border-radius: 12px; padding: 16px;
-      margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    }
-    label { display: block; margin: 12px 0 4px; font-weight: 500; font-size: 14px; }
-    input, select {
-      width: 100%; padding: 12px; border: 1px solid #ccc;
-      border-radius: 8px; font-size: 16px; background: #fff;
-    }
-    input:focus, select:focus { outline: none; border-color: #1976d2; }
-    input:disabled, select:disabled { background: #f5f5f5; color: #666; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 100%; padding: 14px; border: none; border-radius: 10px;
-      font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 12px;
-      gap: 8px; min-height: 48px;
-    }
-    .btn-primer { background: #1976d2; color: #fff; }
-    .btn-primer:active { background: #1565c0; }
-    .btn-sukses { background: #2e7d32; color: #fff; }
-    .btn-sukses:active { background: #1b5e20; }
-    .btn-bahaya { background: #c62828; color: #fff; }
-    .btn-sekunder { background: #e3f2fd; color: #1976d2; }
-    #area-scan {
-      display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-      background: #000; z-index: 2000; flex-direction: column;
-    }
-    #area-scan.aktif { display: flex; }
-    #reader { flex: 1; width: 100%; }
-    #reader video { width: 100% !important; height: 100% !important; object-fit: cover; }
-    .scan-overlay {
-      position: absolute; top: 50%; left: 50%;
-      transform: translate(-50%, -50%); width: 260px; height: 160px;
-      border: 3px solid #4caf50; border-radius: 8px; pointer-events: none;
-      box-shadow: 0 0 0 9999px rgba(0,0,0,0.5);
-    }
-    .scan-teks {
-      position: absolute; bottom: 100px; left: 0; right: 0;
-      text-align: center; color: #fff; font-size: 14px; padding: 0 20px;
-    }
-    .scan-tutup {
-      position: absolute; top: 16px; right: 16px;
-      background: rgba(255,255,255,0.2); color: #fff; border: none;
-      padding: 10px 16px; border-radius: 8px; font-size: 14px;
-      cursor: pointer; z-index: 2001;
-    }
-    .pesan {
-      padding: 12px; border-radius: 8px; margin-bottom: 12px;
-      font-size: 14px; display: none;
-    }
-    .pesan.aktif { display: block; }
-    .pesan-info { background: #e3f2fd; color: #1565c0; }
-    .pesan-sukses { background: #e8f5e9; color: #2e7d32; }
-    .pesan-error { background: #ffebee; color: #c62828; }
-    .pesan-peringatan { background: #fff3e0; color: #ef6c00; }
-    .tabel-container {
-      overflow-x: auto; background: #fff; border-radius: 12px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; white-space: nowrap; }
-    th { background: #f5f5f5; font-weight: 600; position: sticky; top: 0; }
-    tr:last-child td { border-bottom: none; }
-    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
-    .stat-kartu { background: #fff; border-radius: 10px; padding: 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-    .stat-angka { font-size: 24px; font-weight: 700; color: #1976d2; }
-    .stat-label { font-size: 12px; color: #666; margin-top: 4px; }
-    #modal-overlay {
-      display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0,0,0,0.5); z-index: 3000;
-      align-items: center; justify-content: center; padding: 20px;
-    }
-    #modal-overlay.aktif { display: flex; }
-    .modal-konten { background: #fff; border-radius: 16px; padding: 24px; width: 100%; max-width: 360px; text-align: center; }
-    .modal-konten h3 { margin-bottom: 12px; }
-    .modal-konten p { color: #666; margin-bottom: 20px; font-size: 14px; }
-    .modal-tombol { display: flex; gap: 10px; }
-    .modal-tombol .btn { margin-top: 0; flex: 1; }
-    .grup-input { display: flex; gap: 8px; }
-    .grup-input input { flex: 1; }
-    .grup-input .btn { width: auto; margin-top: 0; padding: 12px 16px; }
-    .keterangan-kecil { font-size: 12px; color: #888; margin-top: 4px; }
-    .loader { display: inline-block; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: putar 0.8s linear infinite; }
-    @keyframes putar { to { transform: rotate(360deg); } }
-    .hidden { display: none !important; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1565c0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" href="data:,">
+  <title>PustakaSMP - Admin Perpustakaan</title>
+  <script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="pesan" class="pesan" role="status" aria-live="polite"></div>
 
-  <div id="hal-input" class="halaman aktif">
-    <h1>Tambah Buku Baru</h1>
-    <div id="pesan" class="pesan"></div>
-    <div class="kartu">
-      <button id="btn-scan" class="btn btn-primer" onclick="bukaScanner()">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M2 12h20M12 2v20"/></svg>
-        Scan Barcode ISBN
-      </button>
-      <p class="keterangan-kecil">Arahkan kamera ke barcode di belakang buku.</p>
-    </div>
-    <div class="kartu">
-      <h2>Data Buku</h2>
-      <label for="isbn">ISBN</label>
-      <div class="grup-input">
-        <input type="text" id="isbn" placeholder="978xxxxxxxxx" maxlength="17" inputmode="numeric">
-        <button class="btn btn-sekunder" onclick="cariManual()" style="width:auto;margin-top:0;padding:12px;">Cari</button>
+  <!-- Banner Offline -->
+  <div id="banner-offline" class="banner-offline">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M1 1l22 22M16.72 11.06A10.94 10.94 0 0119 12.55M5 12.55a10.94 10.94 0 011.32-1.09M10.71 5.05A16 16 0 0122.58 9M1.42 9a15.91 15.91 0 014.7-2.88M8.53 16.11a6 6 0 016.95 0M12 20h.01"/></svg>
+    Tidak ada koneksi internet. Data tersimpan lokal.
+  </div>
+
+  <!-- ========== BERANDA / SCAN ========== -->
+  <div id="hal-beranda" class="halaman aktif">
+    <form id="keluar-admin" method="post" action="/" hidden>
+      <input type="hidden" name="aksi" value="keluar">
+      <button class="btn btn-sekunder btn-kecil">Keluar</button>
+    </form>
+    <p class="label-admin">Admin Perpustakaan</p>
+    <h1>PustakaSMP</h1>
+
+    <div class="stat-grid">
+      <div class="stat-kartu">
+        <div class="stat-angka" id="stat-didata">0</div>
+        <div class="stat-label">Buku Didata</div>
       </div>
-      <p class="keterangan-kecil">ISBN biasanya 10 atau 13 digit. Boleh pakai strip atau tanpa strip.</p>
-      <label for="judul">Judul Buku</label>
+      <div class="stat-kartu">
+        <div class="stat-angka" id="stat-dipinjam">0</div>
+        <div class="stat-label">Sedang Dipinjam</div>
+      </div>
+      <div class="stat-kartu">
+        <div class="stat-angka" id="stat-jatuh-tempo">0</div>
+        <div class="stat-label">Jatuh Tempo</div>
+      </div>
+    </div>
+
+    <div class="kartu" style="text-align:center;padding:28px 20px;">
+      <button class="btn btn-primer" onclick="bukaScanner()" style="margin-top:0;padding:18px;font-size:17px;">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M2 12h20M12 2v20"/></svg>
+        Scan Barcode Buku
+      </button>
+      <p class="keterangan-kecil" style="margin-top:12px;">Arahkan kamera ke barcode ISBN di belakang buku</p>
+      <button class="btn btn-sekunder" onclick="tampilFormManual()" style="margin-top:10px;">
+        Ketik ISBN Manual
+      </button>
+    </div>
+
+    <section class="kartu kartu-padat" id="panel-sheets" aria-label="Pengiriman buku ke Google Sheets">
+      <div class="baris-siswa">
+        <h3>Google Sheets</h3>
+        <button class="btn btn-sekunder btn-kecil" id="cek-sheets" onclick="cekSheets()" hidden>Cek koneksi</button>
+      </div>
+      <p class="keterangan-kecil" id="ringkasan-sheets" role="status"></p>
+      <p class="keterangan-kecil" id="hasil-cek-sheets" role="status"></p>
+      <button class="btn btn-primer btn-kecil" id="ulang-sheets" onclick="kirimBukuTertunda(true)" hidden>Kirim ulang</button>
+    </section>
+
+    <h2>Sirkulasi</h2>
+    <div class="menu-admin">
+      <button class="btn btn-sekunder" onclick="gantiHalaman('siswa')">Data Siswa</button>
+      <button class="btn btn-primer" onclick="gantiHalaman('pinjam')">Pinjam &amp; Kembali</button>
+    </div>
+
+    <h2>Panduan Cepat</h2>
+    <div class="kartu kartu-padat">
+      <ol style="padding-left:18px;font-size:14px;color:var(--teks-2);line-height:2;">
+        <li>Tap <strong>Scan</strong> dan arahkan kamera ke barcode</li>
+        <li>Periksa data yang muncul, lengkapi yang kurang</li>
+        <li>Tap <strong>Simpan</strong></li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- ========== FORM BUKU ========== -->
+  <div id="hal-form" class="halaman">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+      <button class="btn btn-sekunder btn-kecil" onclick="kembaliKeBeranda()" style="width:auto;margin-top:0;">
+        ← Kembali
+      </button>
+      <h1 style="margin-bottom:0;">Data Buku</h1>
+    </div>
+
+    <div id="sumber-data" class="badge badge-hijau" style="margin-bottom:12px;display:inline-block;">Isi manual</div>
+
+    <div class="kartu">
+      <label for="isbn">ISBN <span class="wajib">*</span></label>
+      <div class="grup-input">
+        <input type="text" id="isbn" placeholder="978xxxxxxxxxx" maxlength="17" autocapitalize="characters">
+        <button class="btn btn-sekunder btn-kecil" onclick="cariManual()" style="margin-top:0;">Cari</button>
+      </div>
+      <p class="keterangan-kecil">ISBN 10 atau 13 digit, boleh pakai strip</p>
+
+      <label for="judul">Judul Buku <span class="wajib">*</span></label>
       <input type="text" id="judul" placeholder="Masukkan judul buku">
+
       <label for="penulis">Penulis</label>
       <input type="text" id="penulis" placeholder="Nama penulis">
+
       <label for="penerbit">Penerbit</label>
       <input type="text" id="penerbit" placeholder="Nama penerbit">
+
       <label for="tahun">Tahun Terbit</label>
-      <input type="number" id="tahun" placeholder="2020" min="1900" max="2099">
-      <label for="mapel">Mata Pelajaran</label>
-      <select id="mapel">
-        <option value="">-- Pilih Mapel --</option>
-        <option>Bahasa Indonesia</option>
-        <option>Matematika</option>
-        <option>IPA</option>
-        <option>IPS</option>
-        <option>Bahasa Inggris</option>
-        <option>PPKn</option>
-        <option>Seni Budaya</option>
-        <option>PJOK</option>
-        <option>Prakarya</option>
-        <option>Agama</option>
-        <option>Lainnya</option>
-      </select>
-      <label for="kelas">Kelas</label>
-      <select id="kelas">
-        <option value="">-- Pilih Kelas --</option>
-        <option>7</option>
-        <option>8</option>
-        <option>9</option>
-      </select>
-      <label for="jumlah">Jumlah Eksemplar</label>
-      <input type="number" id="jumlah" value="1" min="1" max="99">
-      <label for="nomor-induk-awal">Nomor Induk Awal</label>
-      <input type="text" id="nomor-induk-awal" placeholder="Contoh: 001">
-      <p class="keterangan-kecil">Nomor induk untuk eksemplar pertama. Selanjutnya otomatis bertambah.</p>
+      <input type="number" id="tahun" placeholder="2024" min="1900" max="2099">
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label for="mapel">Mapel <span class="wajib">*</span></label>
+          <select id="mapel">
+            <option value="">Pilih</option>
+            <option>Bahasa Indonesia</option>
+            <option>Matematika</option>
+            <option>IPA</option>
+            <option>IPS</option>
+            <option>Bahasa Inggris</option>
+            <option>PPKn</option>
+            <option>Seni Budaya</option>
+            <option>PJOK</option>
+            <option>Prakarya</option>
+            <option>Agama</option>
+            <option>Lainnya</option>
+          </select>
+        </div>
+        <div>
+          <label for="kelas">Kelas <span class="wajib">*</span></label>
+          <select id="kelas">
+            <option value="">Pilih</option>
+            <option>7</option>
+            <option>8</option>
+            <option>9</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px;">
+        <div>
+          <label for="jumlah">Jumlah Eksemplar</label>
+          <input type="number" id="jumlah" value="1" min="1" max="99">
+        </div>
+        <div>
+          <label for="nomor-induk-awal">No. Induk Awal <span class="wajib">*</span></label>
+          <input type="text" id="nomor-induk-awal" placeholder="Contoh: 001">
+        </div>
+      </div>
+      <p class="keterangan-kecil">Untuk beberapa eksemplar, angka terakhir bertambah otomatis. Contoh 001, 002, 003.</p>
+    </div>
+
+    <div class="tombol-bawah">
       <button id="btn-simpan" class="btn btn-sukses" onclick="simpanBuku()">Simpan ke Koleksi</button>
-      <button class="btn btn-sekunder" onclick="resetForm()" style="margin-top:8px;">Reset Form</button>
     </div>
   </div>
 
+  <!-- ========== KOLEKSI ========== -->
   <div id="hal-koleksi" class="halaman">
-    <h1>Daftar Koleksi Buku</h1>
-    <div class="stat-grid">
-      <div class="stat-kartu"><div class="stat-angka" id="stat-judul">0</div><div class="stat-label">Judul Unik</div></div>
-      <div class="stat-kartu"><div class="stat-angka" id="stat-total">0</div><div class="stat-label">Total Eksemplar</div></div>
+    <h1>Daftar Koleksi</h1>
+
+    <div class="grup-input" style="margin-bottom:12px;">
+      <input type="text" id="cari-koleksi" placeholder="Cari judul, penulis, ISBN, atau no. induk" oninput="renderKoleksi()">
     </div>
-    <div class="kartu" style="padding:10px;">
-      <input type="text" id="cari-koleksi" placeholder="Cari judul, penulis, atau ISBN..." oninput="renderKoleksi()">
+
+    <div class="chip-grup" id="filter-mapel">
+      <button class="chip aktif" onclick="setFilterMapel(this, '')">Semua</button>
+      <button class="chip" onclick="setFilterMapel(this, 'Matematika')">Matematika</button>
+      <button class="chip" onclick="setFilterMapel(this, 'Bahasa Indonesia')">B. Indonesia</button>
+      <button class="chip" onclick="setFilterMapel(this, 'IPA')">IPA</button>
+      <button class="chip" onclick="setFilterMapel(this, 'IPS')">IPS</button>
+      <button class="chip" onclick="setFilterMapel(this, 'Bahasa Inggris')">B. Inggris</button>
     </div>
-    <button class="btn btn-primer" onclick="eksporCSV()" style="margin-bottom:12px;">Ekspor ke CSV</button>
-    <div class="tabel-container">
-      <table>
-        <thead>
-          <tr><th>No. Induk</th><th>ISBN</th><th>Judul</th><th>Penulis</th><th>Kelas</th><th>Mapel</th></tr>
-        </thead>
-        <tbody id="tabel-koleksi">
-          <tr><td colspan="6" style="text-align:center;color:#888;">Belum ada data</td></tr>
-        </tbody>
-      </table>
-    </div>
+
+    <div id="daftar-koleksi"></div>
+
+    <button class="btn btn-sekunder" onclick="eksporCSV()" style="margin-top:8px;">📥 Ekspor CSV</button>
+    <button class="btn btn-sekunder" onclick="document.getElementById('input-import-csv').click()" style="margin-top:8px;">📤 Import CSV Master</button>
+    <input type="file" id="input-import-csv" accept=".csv" style="display:none" onchange="importCSV(this)">
+    <a id="link-template" style="display:none"></a>
+    <button class="btn btn-sekunder" onclick="unduhTemplateCSV()" style="margin-top:8px;">📄 Template CSV</button>
   </div>
 
-  <div id="hal-pinjam" class="halaman">
-    <h1>Peminjaman Buku</h1>
-    <div id="pesan-pinjam" class="pesan"></div>
-    <div class="kartu">
-      <h2>Data Peminjam</h2>
-      <label for="nama-siswa">Nama Siswa</label>
-      <input type="text" id="nama-siswa" placeholder="Nama lengkap siswa">
-      <label for="kelas-siswa">Kelas</label>
-      <select id="kelas-siswa">
-        <option value="">-- Pilih Kelas --</option>
-        <option>7A</option><option>7B</option><option>7C</option>
-        <option>8A</option><option>8B</option><option>8C</option>
-        <option>9A</option><option>9B</option><option>9C</option>
+  <!-- ========== DATA SISWA ========== -->
+  <div id="hal-siswa" class="halaman">
+    <div class="baris-siswa">
+      <h1>Data Siswa</h1>
+      <button class="btn btn-primer btn-kecil" onclick="bukaFormSiswa()">+ Daftarkan Siswa</button>
+    </div>
+    <p class="keterangan-kecil">Daftarkan siswa sekali agar namanya bisa dipilih saat peminjaman.</p>
+    <label for="cari-siswa">Cari siswa</label>
+    <input type="search" id="cari-siswa" placeholder="Nama, kelas, atau NIS" oninput="renderSiswa()">
+    <div class="baris-siswa status-siswa">
+      <div id="jumlah-siswa" aria-live="polite"></div>
+      <select id="filter-siswa" aria-label="Status siswa" onchange="renderSiswa()">
+        <option value="aktif">Aktif</option>
+        <option value="arsip">Diarsipkan</option>
       </select>
-      <label for="tanggal-pinjam">Tanggal Pinjam</label>
-      <input type="date" id="tanggal-pinjam">
-      <label for="lama-pinjam">Lama Pinjam (hari)</label>
-      <input type="number" id="lama-pinjam" value="7" min="1" max="30">
-      <h2 style="margin-top:16px;">Pilih Buku</h2>
+    </div>
+    <div id="daftar-siswa"></div>
+  </div>
+
+  <dialog id="dialog-siswa" aria-labelledby="judul-form-siswa">
+    <form id="form-siswa" onsubmit="event.preventDefault(); simpanSiswa()">
+      <h3 id="judul-form-siswa">Daftarkan Siswa</h3>
+      <p id="error-siswa" class="pesan-error-kolom" role="alert"></p>
+      <label for="nama-siswa">Nama lengkap <span class="wajib">*</span></label>
+      <input type="text" id="nama-siswa" autocomplete="off" maxlength="120" required autofocus>
+      <label for="kelas-siswa">Kelas <span class="wajib">*</span></label>
+      <input type="text" id="kelas-siswa" placeholder="Contoh 7A" autocomplete="off" maxlength="20" required>
+      <label for="nis-siswa">NIS (opsional)</label>
+      <input type="text" id="nis-siswa" placeholder="Nomor induk siswa" autocomplete="off" maxlength="32">
+      <div class="modal-tombol">
+        <button class="btn btn-sekunder" type="button" onclick="document.getElementById('dialog-siswa').close()">Batal</button>
+        <button class="btn btn-primer" type="submit">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ========== PINJAM ========== -->
+  <div id="hal-pinjam" class="halaman">
+    <h1>Pinjam &amp; Kembali</h1>
+
+    <div class="kartu">
+      <h3 style="margin-bottom:10px;">Langkah 1: Pilih Buku</h3>
       <div class="grup-input">
-        <input type="text" id="cari-buku-pinjam" placeholder="Cari judul/no.induk/ISBN..." oninput="renderPilihBuku()">
+        <input type="text" id="cari-buku-pinjam" placeholder="Cari judul atau nomor induk..." oninput="renderPilihBuku()">
       </div>
-      <div id="daftar-pilih-buku" style="margin-top:8px;max-height:200px;overflow-y:auto;">
-        <p style="color:#888;font-size:14px;text-align:center;padding:12px;">Ketik untuk mencari buku tersedia</p>
+      <div id="daftar-pilih-buku" style="margin-top:10px;"></div>
+      <div id="buku-terpilih" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="kartu" id="form-peminjam">
+      <div class="baris-siswa">
+        <h3>Langkah 2: Pilih Siswa</h3>
+        <button class="btn btn-sekunder btn-kecil" onclick="bukaFormSiswa(null, true)">+ Daftar</button>
       </div>
-      <button id="btn-simpan-pinjam" class="btn btn-sukses" onclick="simpanPinjam()" style="margin-top:16px;">Simpan Peminjaman</button>
+      <label for="cari-peminjam">Cari siswa terdaftar</label>
+      <input type="search" id="cari-peminjam" placeholder="Nama, kelas, atau NIS" autocomplete="off" oninput="renderPilihanSiswa()">
+      <label for="pilih-siswa">Peminjam <span class="wajib">*</span></label>
+      <select id="pilih-siswa"></select>
+      <p class="keterangan-kecil" id="info-peminjam" aria-live="polite"></p>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label for="tanggal-pinjam">Tanggal Pinjam</label>
+          <input type="date" id="tanggal-pinjam">
+        </div>
+        <div>
+          <label for="lama-pinjam">Lama (hari)</label>
+          <input type="number" id="lama-pinjam" value="7" min="1" max="30">
+        </div>
+      </div>
     </div>
-    <h2>Daftar Peminjaman Aktif</h2>
-    <div class="tabel-container">
-      <table>
-        <thead>
-          <tr><th>Nama</th><th>Kelas</th><th>Buku</th><th>Pinjam</th><th>Jatuh Tempo</th><th>Aksi</th></tr>
-        </thead>
-        <tbody id="tabel-pinjam-aktif">
-          <tr><td colspan="6" style="text-align:center;color:#888;">Belum ada peminjaman</td></tr>
-        </tbody>
-      </table>
-    </div>
+
+    <button id="btn-simpan-pinjam" class="btn btn-sukses" onclick="simpanPinjam()">Simpan Peminjaman</button>
+
+    <h2>Peminjaman Aktif</h2>
+    <input type="search" id="cari-pengembalian" aria-label="Cari pinjaman aktif" placeholder="Cari siswa, judul, atau nomor induk" oninput="renderPinjamAktif()">
+    <div id="list-pinjam-aktif"></div>
   </div>
 
+  <!-- ========== PENGINGAT ========== -->
   <div id="hal-pengingat" class="halaman">
-    <h1>Pengingat Jatuh Tempo</h1>
-    <div class="stat-grid" style="grid-template-columns: 1fr 1fr 1fr;">
-      <div class="stat-kartu" style="background:#fff3e0;"><div class="stat-angka" style="color:#ef6c00;" id="ingat-hari-ini">0</div><div class="stat-label">Hari Ini</div></div>
-      <div class="stat-kartu" style="background:#e3f2fd;"><div class="stat-angka" style="color:#1565c0;" id="ingat-besok">0</div><div class="stat-label">Besok</div></div>
-      <div class="stat-kartu" style="background:#ffebee;"><div class="stat-angka" style="color:#c62828;" id="ingat-terlambat">0</div><div class="stat-label">Terlambat</div></div>
+    <h1>Pengingat</h1>
+
+    <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px;">
+      <div class="stat-kartu" style="border-left:3px solid var(--merah-1);"><div class="stat-angka" style="color:var(--merah-1);" id="ingat-terlambat">0</div><div class="stat-label">Terlambat</div></div>
+      <div class="stat-kartu" style="border-left:3px solid var(--kuning-1);"><div class="stat-angka" style="color:var(--kuning-1);" id="ingat-sekarang">0</div><div class="stat-label">Hari Ini</div></div>
+      <div class="stat-kartu" style="border-left:3px solid var(--bir-2);"><div class="stat-angka" style="color:var(--bir-2);" id="ingat-besok">0</div><div class="stat-label">Besok</div></div>
     </div>
-    <h2>Jatuh Tempo Hari Ini</h2>
-    <div id="list-hari-ini"></div>
-    <h2>Jatuh Tempo Besok</h2>
-    <div id="list-besok"></div>
-    <h2>Terlambat</h2>
-    <div id="list-terlambat"></div>
+
+    <div id="grup-terlambat"></div>
+    <div id="grup-sekarang"></div>
+    <div id="grup-besok"></div>
+    <div id="grup-aman"></div>
   </div>
 
+  <!-- ========== PEMINDAI ========== -->
   <div id="area-scan">
-    <button class="scan-tutup" onclick="tutupScanner()">Tutup</button>
+    <button class="tombol-scan-tutup" onclick="tutupScanner()">Tutup</button>
     <div id="reader"></div>
-    <div class="scan-overlay"></div>
-    <div class="scan-teks">Arahkan barcode ke dalam kotak hijau</div>
+    <div class="bingkai-scan"></div>
+    <div class="petunjuk-scan">Arahkan barcode ke dalam kotak hijau</div>
   </div>
 
-  <div id="modal-overlay">
+  <!-- ========== MODAL KONFIRMASI ========== -->
+  <div id="modal-overlay" class="modal-overlay">
     <div class="modal-konten">
       <h3 id="modal-judul">Konfirmasi</h3>
-      <p id="modal-pesan">Pesan modal</p>
+      <p id="modal-pesan">Pesan</p>
       <div class="modal-tombol">
         <button id="modal-batal" class="btn btn-sekunder">Batal</button>
         <button id="modal-ok" class="btn btn-primer">Ya</button>
@@ -273,14 +302,71 @@
     </div>
   </div>
 
+  <!-- ========== MODAL EDIT ========== -->
+  <div id="modal-edit-overlay" class="modal-overlay">
+    <div class="modal-konten" style="max-width:420px;text-align:left;">
+      <h3>Edit Buku</h3>
+      <label>ISBN</label>
+      <input type="text" id="edit-isbn" disabled style="background:var(--latar);">
+      <label>Judul Buku <span class="wajib">*</span></label>
+      <input type="text" id="edit-judul" placeholder="Judul buku">
+      <label>Penulis</label>
+      <input type="text" id="edit-penulis" placeholder="Nama penulis">
+      <label>Penerbit</label>
+      <input type="text" id="edit-penerbit" placeholder="Nama penerbit">
+      <label>Tahun Terbit</label>
+      <input type="number" id="edit-tahun" placeholder="2024" min="1900" max="2099">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label>Mapel <span class="wajib">*</span></label>
+          <select id="edit-mapel">
+            <option value="">Pilih</option>
+            <option>Bahasa Indonesia</option>
+            <option>Matematika</option>
+            <option>IPA</option>
+            <option>IPS</option>
+            <option>Bahasa Inggris</option>
+            <option>PPKn</option>
+            <option>Seni Budaya</option>
+            <option>PJOK</option>
+            <option>Prakarya</option>
+            <option>Agama</option>
+            <option>Lainnya</option>
+          </select>
+        </div>
+        <div>
+          <label>Kelas <span class="wajib">*</span></label>
+          <select id="edit-kelas">
+            <option value="">Pilih</option>
+            <option>7</option>
+            <option>8</option>
+            <option>9</option>
+          </select>
+        </div>
+      </div>
+      <p class="keterangan-kecil">Perubahan data buku berlaku untuk semua eksemplar dengan ISBN ini. Nomor induk hanya berubah pada eksemplar yang dipilih.</p>
+      <label for="edit-nomor-induk">Nomor Induk</label>
+      <input type="text" id="edit-nomor-induk" placeholder="Nomor induk">
+      <div class="modal-tombol" style="margin-top:16px;">
+        <button class="btn btn-sekunder" onclick="tutupModalEdit()">Batal</button>
+        <button class="btn btn-sukses" onclick="simpanEditBuku()">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== NAVIGASI ========== -->
   <nav>
-    <button id="nav-input" class="aktif" onclick="gantiHalaman('input')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-      Input
+    <button id="nav-beranda" class="aktif" onclick="gantiHalaman('beranda')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M2 12h20M12 2v20"/></svg>
+      Scan
     </button>
     <button id="nav-koleksi" onclick="gantiHalaman('koleksi')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
       Koleksi
+    </button>
+    <button id="nav-siswa" onclick="gantiHalaman('siswa')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 4a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 6v1"/></svg>
+      Siswa
     </button>
     <button id="nav-pinjam" onclick="gantiHalaman('pinjam')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
@@ -291,47 +377,96 @@
       Pengingat
     </button>
   </nav>
-
   <script>
+    /* ================================================
+       PUSTAKASMP - LOGIKA APLIKASI
+       ================================================ */
     const KEY_TABEL_INDUK = 'pustaka_tabelInduk';
     const KEY_KOLEKSI     = 'pustaka_koleksi';
+    const KEY_SISWA       = 'pustaka_siswa';
     const KEY_PINJAM      = 'pustaka_pinjam';
     let bukuDipilihPinjam = null;
     let scanner = null;
+    let membukaKamera = false;
     let sedangMemproses = false;
+    let filterMapelAktif = '';
 
+    /* --- Data --- */
     function ambilData(key) {
       try {
         const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : [];
-      } catch (e) {
-        console.error('Gagal baca localStorage:', e);
-        return [];
+        const data = raw === null ? [] : JSON.parse(raw);
+        if (!Array.isArray(data)) throw new Error('Format data tidak sesuai');
+        return data;
+      } catch (err) {
+        tampilPesan('error', 'Data lokal tidak dapat dibaca. Periksa penyimpanan browser sebelum melanjutkan.');
+        throw err;
       }
     }
-    function simpanData(key, data) {
+    function simpanData(key, data, keyKedua, dataKedua) {
+      if (document.body.dataset.sesi && Date.now() >= Number(document.body.dataset.sesi)) {
+        location.replace('/');
+        return false;
+      }
+      // Kembalikan nilai pertama bila penulisan koleksi dan master terputus.
       try {
+        const lama = localStorage.getItem(key);
         localStorage.setItem(key, JSON.stringify(data));
-      } catch (e) {
-        console.error('Gagal simpan localStorage:', e);
-        tampilPesan('error', 'Gagal menyimpan data. Penyimpanan penuh?');
+        if (keyKedua) {
+          try {
+            localStorage.setItem(keyKedua, JSON.stringify(dataKedua));
+          } catch (err) {
+            if (lama === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, lama);
+            throw err;
+          }
+        }
+        return true;
+      } catch (err) {
+        tampilPesan('error', 'Gagal menyimpan perubahan. Periksa ruang dan izin penyimpanan browser.');
+        return false;
       }
     }
 
+    /* --- Navigasi --- */
+    function gantiHalaman(nama) {
+      if (nama !== 'form') batalkanPencarian();
+      document.querySelectorAll('.halaman').forEach(el => el.classList.remove('aktif'));
+      document.querySelectorAll('nav button').forEach(el => el.classList.remove('aktif'));
+      const hal = document.getElementById('hal-' + nama);
+      if (hal) hal.classList.add('aktif');
+      const nav = document.getElementById('nav-' + (nama === 'form' ? 'beranda' : nama));
+      if (nav) nav.classList.add('aktif');
+      if (nama === 'koleksi') renderKoleksi();
+      if (nama === 'siswa') renderSiswa();
+      if (nama === 'pinjam') {
+        renderPilihanSiswa(document.getElementById('pilih-siswa').value);
+        renderPinjamAktif();
+        renderPilihBuku();
+        if (!bukuDipilihPinjam) document.getElementById('tanggal-pinjam').value = tanggalLokal();
+      }
+      if (nama === 'pengingat') renderPengingat();
+      if (nama === 'beranda') { renderRingkasan(); ringkasanSheets(); }
+      window.scrollTo(0, 0);
+    }
+    function tampilFormManual() {
+      resetForm();
+      gantiHalaman('form');
+      document.getElementById('isbn').focus();
+    }
+    function kembaliKeBeranda() {
+      gantiHalaman('beranda');
+      resetForm();
+    }
+
+    /* --- Pesan --- */
+    let timerPesan;
     function tampilPesan(tipe, teks) {
       const el = document.getElementById('pesan');
       el.className = 'pesan pesan-' + tipe + ' aktif';
       el.textContent = teks;
-      setTimeout(() => { el.classList.remove('aktif'); }, 5000);
-    }
-    function gantiHalaman(nama) {
-      document.querySelectorAll('.halaman').forEach(el => el.classList.remove('aktif'));
-      document.querySelectorAll('nav button').forEach(el => el.classList.remove('aktif'));
-      document.getElementById('hal-' + nama).classList.add('aktif');
-      document.getElementById('nav-' + nama).classList.add('aktif');
-      if (nama === 'koleksi') renderKoleksi();
-      if (nama === 'pinjam') { renderPinjamAktif(); renderPilihBuku(); document.getElementById('tanggal-pinjam').value = new Date().toISOString().slice(0,10); }
-      if (nama === 'pengingat') renderPengingat();
+      clearTimeout(timerPesan);
+      timerPesan = setTimeout(() => el.classList.remove('aktif'), 5000);
     }
     function tanya(pesan) {
       return new Promise((resolve) => {
@@ -350,130 +485,447 @@
       });
     }
 
-    function bersihkanISBN(isbn) {
-      return isbn.replace(/[s-]/g, '');
-    }
-    function isISBNValid(isbn) {
-      const bersih = bersihkanISBN(isbn);
-      return bersih.length === 10 || bersih.length === 13;
+    /* --- ISBN --- */
+    function bersihkanISBN(teks) {
+      const norm = normalisasiIsbn(teks);
+      return norm.valid ? norm.isbn13 : teks.replace(/[^0-9Xx]/g, '');
     }
 
-    async function bukaScanner() {
-      document.getElementById('area-scan').classList.add('aktif');
-      try {
-        scanner = new Html5Qrcode('reader');
-        await scanner.start(
-          { facingMode: 'environment' },
-          {
-            fps: 10,
-            qrbox: { width: 260, height: 160 },
-            formatsToSupport: [
-              Html5QrcodeSupportedFormats.EAN_13,
-              Html5QrcodeSupportedFormats.EAN_10,
-              Html5QrcodeSupportedFormats.UPC_A,
-              Html5QrcodeSupportedFormats.UPC_E
-            ]
-          },
-          onScanBerhasil,
-          onScanError
-        );
-      } catch (err) {
-        console.error('Gagal buka scanner:', err);
-        tutupScanner();
-        if (err.name === 'NotAllowedError' || err.message?.includes('Permission')) {
-          tampilPesan('error', 'Izin kamera ditolak. Buka pengaturan browser dan izinkan kamera.');
-        } else if (err.name === 'NotFoundError') {
-          tampilPesan('error', 'Kamera tidak ditemukan. Pastikan HP memiliki kamera belakang.');
-        } else {
-          tampilPesan('error', 'Gagal membuka kamera: ' + err.message);
+    /* ================================================
+       === MODUL ISBN ===
+       Pencarian data buku dari ISBN
+       Urutan: Lokal -> Perpusnas -> Google Books -> Open Library
+       ================================================ */
+
+    const KONFIG = {
+      TIMEOUT_MS: 8000,
+      RETRY_MAX: 1
+    };
+
+    /**
+     * Normalisasi ISBN: hapus spasi & strip, ubah ISBN-10 ke ISBN-13.
+     * Kembalikan { isbn13: string, valid: boolean, pesan: string }
+     */
+    function normalisasiIsbn(teks) {
+      if (!teks || typeof teks !== 'string') {
+        return { isbn13: '', valid: false, pesan: 'ISBN kosong' };
+      }
+      let bersih = teks.replace(/[\s-]/g, '').toUpperCase();
+      if (/^\d{9}[\dX]$/.test(bersih)) {
+        const jumlah = [...bersih].reduce((total, digit, i) =>
+          total + (digit === 'X' ? 10 : Number(digit)) * (10 - i), 0);
+        if (jumlah % 11 !== 0) {
+          return { isbn13: '', valid: false, pesan: 'Digit pemeriksa ISBN-10 salah' };
         }
+        // Konversi ISBN-10 ke ISBN-13
+        const tanpaCheck = '978' + bersih.slice(0, 9);
+        const check13 = hitungCheckDigitISBN13(tanpaCheck);
+        bersih = tanpaCheck + check13;
+      }
+      if (bersih.length !== 13) {
+        return { isbn13: '', valid: false, pesan: 'ISBN harus 10 atau 13 digit' };
+      }
+      if (!/^97[89]\d{10}$/.test(bersih)) {
+        return { isbn13: '', valid: false, pesan: 'ISBN-13 harus berupa angka berawalan 978 atau 979' };
+      }
+      // Validasi digit pemeriksa
+      const check = hitungCheckDigitISBN13(bersih.slice(0, 12));
+      if (check !== bersih[12]) {
+        return { isbn13: bersih, valid: false, pesan: 'Digit pemeriksa ISBN salah' };
+      }
+      return { isbn13: bersih, valid: true, pesan: 'OK' };
+    }
+
+    function hitungCheckDigitISBN13(digits12) {
+      let sum = 0;
+      for (let i = 0; i < 12; i++) {
+        sum += parseInt(digits12[i]) * (i % 2 === 0 ? 1 : 3);
+      }
+      const remainder = sum % 10;
+      return String((10 - remainder) % 10);
+    }
+
+    /**
+     * Validasi ISBN-13 lengkap dengan pesan
+     */
+    function validasiIsbn(isbn13) {
+      const norm = normalisasiIsbn(isbn13);
+      if (!norm.valid) return { ok: false, pesan: norm.pesan };
+      return { ok: true, pesan: 'ISBN valid', isbn13: norm.isbn13 };
+    }
+
+    /**
+     * Fetch dengan timeout dan retry
+     */
+    async function fetchDenganRetry(url, opsi) {
+      const opsiLengkap = { ...opsi, signal: undefined };
+      for (let percobaan = 0; percobaan <= KONFIG.RETRY_MAX; percobaan++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), KONFIG.TIMEOUT_MS);
+        try {
+          const res = await fetch(url, { ...opsiLengkap, signal: controller.signal });
+          clearTimeout(timer);
+          return res;
+        } catch (err) {
+          clearTimeout(timer);
+          if (percobaan === KONFIG.RETRY_MAX) throw err;
+          // Tunggu sebentar sebelum retry
+          await new Promise(r => setTimeout(r, 500));
+        }
+      }
+      throw new Error('Gagal setelah ' + (KONFIG.RETRY_MAX + 1) + ' percobaan');
+    }
+
+    /**
+     * Cari buku berdasarkan ISBN.
+     * Kembalikan: { status, data: { isbn, judul, penulis, penerbit, tahun } }
+     */
+    async function cariBuku(isbnRaw) {
+      const mulai = performance.now();
+      const norm = normalisasiIsbn(isbnRaw);
+      if (!norm.valid) {
+        return { status: 'error', data: null, pesan: norm.pesan, waktuMs: 0 };
+      }
+      const isbn13 = norm.isbn13;
+
+      // 1. Cek tabel induk lokal
+      const induk = ambilData(KEY_TABEL_INDUK);
+      const lokal = induk.find(b => normalisasiIsbn(b.isbn).isbn13 === isbn13);
+      if (lokal) {
+        return {
+          status: 'lokal',
+          data: { ...lokal, isbn: isbn13 },
+          pesan: 'Ditemukan di tabel lokal',
+          waktuMs: Math.round(performance.now() - mulai)
+        };
+      }
+
+      if (!navigator.onLine) {
+        return { status: 'offline', data: null, pesan: 'ISBN belum ada di perangkat ini. Lengkapi data secara manual.' };
+      }
+
+      // 2. Coba Perpusnas via proxy (sumber resmi Indonesia)
+      try {
+        const hasilPerpusnas = await cariPerpusnas(isbn13);
+        if (hasilPerpusnas) {
+          return {
+            status: 'perpusnas',
+            data: hasilPerpusnas,
+            pesan: 'Ditemukan di Perpusnas (ISBN.go.id)',
+            waktuMs: Math.round(performance.now() - mulai)
+          };
+        }
+      } catch (err) {
+        console.warn('[ISBN] Perpusnas gagal:', err.message);
+      }
+
+      // 3. Coba Google Books API
+      try {
+        const hasilGoogle = await cariGoogleBooks(isbn13);
+        if (hasilGoogle) {
+          return {
+            status: 'google',
+            data: hasilGoogle,
+            pesan: 'Ditemukan di Google Books',
+            waktuMs: Math.round(performance.now() - mulai)
+          };
+        }
+      } catch (err) {
+        console.warn('[ISBN] Google Books gagal:', err.message);
+      }
+
+      // 4. Coba Open Library API (cadangan)
+      try {
+        const hasilOL = await cariOpenLibrary(isbn13);
+        if (hasilOL) {
+          return {
+            status: 'openlibrary',
+            data: hasilOL,
+            pesan: 'Ditemukan di Open Library',
+            waktuMs: Math.round(performance.now() - mulai)
+          };
+        }
+      } catch (err) {
+        console.warn('[ISBN] Open Library gagal:', err.message);
+      }
+
+      // 5. Tidak ditemukan
+      return {
+        status: 'tidak_ditemukan',
+        data: { isbn: isbnRaw, judul: '', penulis: '', penerbit: '', tahun: '' },
+        pesan: 'Buku belum terdaftar. Lengkapi data di bawah ini, lalu simpan. Data akan tersimpan untuk scan berikutnya.',
+        waktuMs: Math.round(performance.now() - mulai)
+      };
+    }
+
+    async function cariPerpusnas(isbn13) {
+      // Panggil proxy Apps Script via JSONP
+      if (!WEB_APP_URL || WEB_APP_URL.includes('XXXXXXXX') || WEB_APP_URL.includes('PASTE_URL')) {
+        console.warn('[ISBN] WEB_APP_URL belum dikonfigurasi, lewati Perpusnas');
+        return null;
+      }
+      console.log('[ISBN] Mencari ke Perpusnas via proxy:', isbn13);
+      const json = await kirimJSONP({ action: 'perpusnas', isbn: isbn13 });
+      console.log('[ISBN] Response Perpusnas:', json);
+      if (json && json.status === 'ok' && json.data?.judul) {
+        return rapikanDataPerpusnas(json.data, isbn13);
+      }
+      if (json && json.status === 'not_found') {
+        console.warn('[ISBN] Perpusnas: buku tidak ditemukan');
+      } else if (json && json.status === 'error') {
+        console.warn('[ISBN] Perpusnas error:', json.message);
+      } else {
+        console.warn('[ISBN] Perpusnas response tidak dikenal:', json);
+      }
+      return null;
+    }
+    function rapikanDataPerpusnas(data, isbn13) {
+      const judul = data.judul || '';
+      const penulis = data.penulis || '';
+      const penerbit = data.penerbit || '';
+      const tahun = data.tahun || '';
+      return { isbn: isbn13, judul, penulis, penerbit, tahun };
+    }
+    async function cariGoogleBooks(isbn13) {
+      // Coba proxy Apps Script dulu (bisa pakai API Key, rate limit lebih tinggi)
+      if (WEB_APP_URL && !WEB_APP_URL.includes('XXXXXXXX') && !WEB_APP_URL.includes('PASTE_URL')) {
+        try {
+          console.log('[ISBN] Mencari ke Google Books via proxy Apps Script:', isbn13);
+          const json = await kirimJSONP({ action: 'gb_proxy', isbn: isbn13 });
+          console.log('[ISBN] Response gb_proxy:', json);
+          if (json && json.status === 'ok' && json.data?.judul) {
+            return {
+              isbn: isbn13,
+              judul: json.data.judul || '',
+              penulis: json.data.penulis || '',
+              penerbit: json.data.penerbit || '',
+              tahun: json.data.tahun || ''
+            };
+          }
+          if (json && json.status === 'not_found') {
+            console.warn('[ISBN] Google Books proxy: buku tidak ditemukan');
+          }
+        } catch (err) {
+          console.warn('[ISBN] Google Books proxy gagal:', err.message);
+        }
+      }
+      // Fallback: panggil langsung tanpa key
+      const url = 'https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn13;
+      const res = await fetchDenganRetry(url, {});
+      if (!res.ok) {
+        if (res.status === 429) {
+          console.warn('[ISBN] Google Books rate limit (429), lewati');
+          return null;
+        }
+        throw new Error('HTTP ' + res.status);
+      }
+      const json = await res.json();
+      if (json.totalItems > 0 && json.items && json.items.length > 0) {
+        return rapikanDataGoogle(json.items[0].volumeInfo, isbn13);
+      }
+      return null;
+    }
+
+    async function cariOpenLibrary(isbn13) {
+      const url = 'https://openlibrary.org/api/books?bibkeys=ISBN:' + isbn13 + '&format=json&jscmd=data';
+      const res = await fetchDenganRetry(url, {});
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      const key = 'ISBN:' + isbn13;
+      if (json[key]) {
+        return rapikanDataOpenLibrary(json[key], isbn13);
+      }
+      return null;
+    }
+
+    function rapikanDataGoogle(vol, isbn13) {
+      const judul = [vol.title, vol.subtitle].filter(Boolean).join(': ');
+      const penulis = (vol.authors || []).join(', ');
+      const penerbit = vol.publisher || '';
+      const tahun = (vol.publishedDate || '').substring(0, 4);
+      return { isbn: isbn13, judul, penulis, penerbit, tahun };
+    }
+
+    function rapikanDataOpenLibrary(data, isbn13) {
+      const judul = data.title || '';
+      const penulis = (data.authors || []).map(a => a.name).join(', ');
+      const penerbit = (data.publishers || []).map(p => p.name).join(', ');
+      const tahun = (data.publish_date || '').match(/\d{4}/) ? (data.publish_date || '').match(/\d{4}/)[0] : '';
+      return { isbn: isbn13, judul, penulis, penerbit, tahun };
+    }
+
+    /**
+     * Tampilkan badge sumber di form
+     */
+    function tampilBadgeSumber(status) {
+      const badge = document.getElementById('sumber-data');
+      const map = {
+        loading: { teks: 'Mencari data buku...', kelas: 'badge badge-kuning' },
+        offline: { teks: 'Luring, isi manual', kelas: 'badge badge-kuning' },
+        manual: { teks: 'Isi manual', kelas: 'badge badge-kuning' },
+        lokal: { teks: 'Dari tabel lokal', kelas: 'badge badge-hijau' },
+        perpusnas: { teks: 'Dari Perpusnas', kelas: 'badge badge-hijau' },
+        google: { teks: 'Dari Google Books', kelas: 'badge badge-hijau' },
+        openlibrary: { teks: 'Dari Open Library', kelas: 'badge badge-hijau' },
+        tidak_ditemukan: { teks: 'Data tidak ditemukan. Isi manual', kelas: 'badge badge-kuning' },
+        error: { teks: 'ISBN tidak valid', kelas: 'badge badge-merah' }
+      };
+      const info = map[status] || map.tidak_ditemukan;
+      badge.textContent = info.teks;
+      badge.className = info.kelas;
+    }
+
+    /**
+     * Fungsi uji untuk console
+     */
+    async function ujiIsbn() {
+      const daftar = [
+        { isbn: '978-0-13-110362-7', harapan: 'google atau openlibrary', nama: 'The C Programming Language' },
+        { isbn: '9786020333175', harapan: 'google atau openlibrary', nama: 'Contoh ISBN Indonesia' },
+        { isbn: '978-0-201-63361-0', harapan: 'google atau openlibrary', nama: 'Design Patterns' },
+        { isbn: '123-4-567-89012-3', harapan: 'error', nama: 'ISBN salah checksum' },
+        { isbn: '0-13-110362-8', harapan: 'google atau openlibrary', nama: 'ISBN-10 valid' },
+        { isbn: '9999999999999', harapan: 'error', nama: 'Awalan ISBN tidak valid' },
+      ];
+      console.log('=== UJI ISBN ===');
+      console.table(daftar.map(d => ({ ISBN: d.isbn, 'Nama': d.nama, 'Harapan': d.harapan })));
+      for (const uji of daftar) {
+        console.log('\nMenguji:', uji.isbn, '-', uji.nama);
+        const hasil = await cariBuku(uji.isbn);
+        console.log('  Status:', hasil.status);
+        console.log('  Pesan:', hasil.pesan);
+        console.log('  Waktu:', hasil.waktuMs, 'ms');
+        console.log('  Data:', hasil.data);
+      }
+      console.log('\n=== UJI SELESAI ===');
+    }
+
+    /* --- Scanner --- */
+    async function bukaScanner() {
+      if (scanner || sedangMemproses) return;
+      if (typeof Html5Qrcode === 'undefined') {
+        tampilPesan('error', 'Pemindai belum dimuat. Periksa koneksi atau ketik ISBN manual.');
+        return;
+      }
+      const area = document.getElementById('area-scan');
+      area.classList.add('aktif');
+      membukaKamera = true;
+      try {
+        scanner = new Html5Qrcode('reader', {
+          formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13],
+          verbose: false
+        });
+        await scanner.start({ facingMode: 'environment' }, { fps: 10 }, onScanBerhasil);
+        membukaKamera = false;
+        // Tombol Tutup bisa ditekan saat browser masih meminta izin.
+        if (!area.classList.contains('aktif')) await tutupScanner();
+      } catch (err) {
+        membukaKamera = false;
+        scanner = null;
+        if (!area.classList.contains('aktif')) return;
+        area.classList.remove('aktif');
+        const alasan = String(err);
+        if (alasan.includes('NotAllowedError')) tampilPesan('error', 'Izinkan akses kamera di pengaturan browser atau ketik ISBN manual.');
+        else if (alasan.includes('NotFoundError')) tampilPesan('error', 'Kamera tidak ditemukan. Ketik ISBN manual.');
+        else tampilPesan('error', 'Kamera tidak bisa dibuka. Gunakan HTTPS atau ketik ISBN manual.');
       }
     }
     async function tutupScanner() {
-      if (scanner) {
-        try { await scanner.stop(); } catch (e) {}
+      document.getElementById('area-scan').classList.remove('aktif');
+      if (!scanner || membukaKamera) return;
+      try {
+        await scanner.stop();
+        scanner.clear();
+      } catch (err) {
+        const video = document.querySelector('#reader video');
+        video?.srcObject?.getTracks().forEach(track => track.stop());
+        document.getElementById('reader').replaceChildren();
+      } finally {
         scanner = null;
       }
-      document.getElementById('area-scan').classList.remove('aktif');
     }
     async function onScanBerhasil(isbn) {
-      if (sedangMemproses) return;
+      if (membukaKamera || sedangMemproses || !document.getElementById('area-scan').classList.contains('aktif')) return;
+      if (!normalisasiIsbn(isbn).valid) return;
       sedangMemproses = true;
-      console.log('ISBN terdeteksi:', isbn);
-      await tutupScanner();
-      document.getElementById('isbn').value = isbn;
-      tampilPesan('info', 'ISBN terbaca: ' + isbn + '. Mencari data...');
+      try {
+        await tutupScanner();
+        if (navigator.vibrate) navigator.vibrate(50);
+        resetForm();
+        document.getElementById('isbn').value = isbn;
+        gantiHalaman('form');
+      } finally {
+        sedangMemproses = false;
+      }
       await prosesISBN(isbn);
-      sedangMemproses = false;
-    }
-    function onScanError(errorMessage) {
-      // Abaikan error frame kosong
     }
 
     async function cariManual() {
       const isbn = document.getElementById('isbn').value.trim();
       if (!isbn) { tampilPesan('peringatan', 'Masukkan ISBN terlebih dahulu.'); return; }
-      if (!isISBNValid(isbn)) { tampilPesan('peringatan', 'ISBN tidak valid. Periksa kembali (10 atau 13 digit).'); return; }
+      const cek = validasiIsbn(isbn);
+      if (!cek.ok) { tampilPesan('peringatan', cek.pesan); return; }
       await prosesISBN(isbn);
     }
-    async function prosesISBN(isbn) {
-      const bersih = bersihkanISBN(isbn);
-      const induk = ambilData(KEY_TABEL_INDUK);
-      const adaLokal = induk.find(b => bersihkanISBN(b.isbn) === bersih);
-      if (adaLokal) {
-        isiForm(adaLokal);
-        tampilPesan('sukses', 'Data ditemukan di database lokal!');
-        return;
+    let versiPencarian = 0;
+    let sedangMencari = false;
+    let isbnTerisi = '';
+    const kolomBuku = ['judul', 'penulis', 'penerbit', 'tahun', 'mapel', 'kelas'];
+
+    function batalkanPencarian() {
+      versiPencarian++;
+      if (sedangMencari) tampilBadgeSumber('manual');
+      sedangMencari = false;
+    }
+    document.getElementById('hal-form').addEventListener('input', e => {
+      if (e.target.id === 'isbn') {
+        if (isbnTerisi && isbnTerisi !== normalisasiIsbn(e.target.value).isbn13) isiForm({});
+        tampilBadgeSumber('manual');
+        batalkanPencarian();
+      } else if (kolomBuku.includes(e.target.id)) {
+        batalkanPencarian();
       }
-      tampilPesan('info', 'Mencari ke Google Books API...');
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10000);
-        const res = await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:' + bersih, { signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        if (data.totalItems > 0 && data.items && data.items.length > 0) {
-          const vol = data.items[0].volumeInfo;
-          isiForm({
-            isbn: isbn,
-            judul: vol.title || '',
-            penulis: (vol.authors || []).join(', '),
-            penerbit: vol.publisher || '',
-            tahun: (vol.publishedDate || '').substring(0, 4)
-          });
-          tampilPesan('sukses', 'Data ditemukan dari Google Books!');
-        } else {
-          throw new Error('Buku tidak ditemukan di Google Books');
-        }
-      } catch (err) {
-        console.error('Gagal fetch Google Books:', err);
-        if (err.name === 'AbortError' || err.name === 'TypeError') {
-          tampilPesan('peringatan', 'Koneksi internet terputus atau lambat. Silakan isi data manual.');
-        } else {
-          tampilPesan('peringatan', 'Data tidak ditemukan. Silakan isi data manual.');
-        }
+    });
+    async function prosesISBN(isbn) {
+      const versi = ++versiPencarian;
+      sedangMencari = true;
+      tampilBadgeSumber('loading');
+      const hasil = await cariBuku(isbn);
+      if (versi !== versiPencarian) return;
+      sedangMencari = false;
+      tampilBadgeSumber(hasil.status);
+      if (hasil.data?.judul) {
+        isiForm(hasil.data);
+        tampilPesan('sukses', hasil.pesan);
+        document.getElementById('mapel').focus();
+      } else {
+        tampilPesan(hasil.status === 'error' ? 'error' : 'peringatan', hasil.pesan);
         document.getElementById('judul').focus();
       }
     }
     function isiForm(data) {
-      if (data.isbn) document.getElementById('isbn').value = data.isbn;
-      if (data.judul) document.getElementById('judul').value = data.judul;
-      if (data.penulis) document.getElementById('penulis').value = data.penulis;
-      if (data.penerbit) document.getElementById('penerbit').value = data.penerbit;
-      if (data.tahun) document.getElementById('tahun').value = data.tahun;
+      isbnTerisi = data.isbn || '';
+      if (isbnTerisi) document.getElementById('isbn').value = isbnTerisi;
+      for (const kolom of kolomBuku) document.getElementById(kolom).value = data[kolom] || '';
     }
     function resetForm() {
+      batalkanPencarian();
+      isiForm({});
       document.getElementById('isbn').value = '';
-      document.getElementById('judul').value = '';
-      document.getElementById('penulis').value = '';
-      document.getElementById('penerbit').value = '';
-      document.getElementById('tahun').value = '';
-      document.getElementById('mapel').value = '';
-      document.getElementById('kelas').value = '';
       document.getElementById('jumlah').value = '1';
       document.getElementById('nomor-induk-awal').value = '';
       document.getElementById('pesan').classList.remove('aktif');
+      tampilBadgeSumber('manual');
+    }
+
+    /* --- Simpan Buku --- */
+    function urutanNomor(awal, jumlah) {
+      const angka = awal.match(/\d+$/)?.[0];
+      if (!angka) return jumlah === 1 ? [awal] : [];
+      const awalan = awal.slice(0, -angka.length);
+      return Array.from({ length: jumlah }, (_, i) =>
+        awalan + String(BigInt(angka) + BigInt(i)).padStart(angka.length, '0')
+      );
     }
 
     async function simpanBuku() {
@@ -484,364 +936,304 @@
       const tahun = document.getElementById('tahun').value.trim();
       const mapel = document.getElementById('mapel').value;
       const kelas = document.getElementById('kelas').value;
-      const jumlah = parseInt(document.getElementById('jumlah').value) || 1;
+      const jumlah = Number(document.getElementById('jumlah').value);
       const nomorIndukAwal = document.getElementById('nomor-induk-awal').value.trim();
 
-      if (!isbnRaw) { tampilPesan('error', 'ISBN wajib diisi.'); return; }
-      if (!isISBNValid(isbnRaw)) { tampilPesan('error', 'ISBN tidak valid (10/13 digit).'); return; }
-      if (!judul) { tampilPesan('error', 'Judul wajib diisi.'); return; }
-      if (!mapel) { tampilPesan('error', 'Pilih mata pelajaran.'); return; }
-      if (!kelas) { tampilPesan('error', 'Pilih kelas.'); return; }
-      if (!nomorIndukAwal) { tampilPesan('error', 'Nomor induk awal wajib diisi.'); return; }
-      if (jumlah < 1) { tampilPesan('error', 'Jumlah eksemplar minimal 1.'); return; }
+      if (!isbnRaw) { tampilPesan('error', 'ISBN wajib diisi.'); document.getElementById('isbn').focus(); return; }
+      const cekIsbn = validasiIsbn(isbnRaw);
+      if (!cekIsbn.ok) { tampilPesan('error', cekIsbn.pesan); document.getElementById('isbn').focus(); return; }
+      if (!judul) { tampilPesan('error', 'Judul wajib diisi.'); document.getElementById('judul').focus(); return; }
+      if (!mapel) { tampilPesan('error', 'Pilih mata pelajaran.'); document.getElementById('mapel').focus(); return; }
+      if (!kelas) { tampilPesan('error', 'Pilih kelas.'); document.getElementById('kelas').focus(); return; }
+      if (!nomorIndukAwal) { tampilPesan('error', 'Nomor induk awal wajib diisi.'); document.getElementById('nomor-induk-awal').focus(); return; }
 
-      const isbnBersih = bersihkanISBN(isbnRaw);
-      let induk = ambilData(KEY_TABEL_INDUK);
-      const indexAda = induk.findIndex(b => bersihkanISBN(b.isbn) === isbnBersih);
-      const sudahAda = indexAda !== -1;
-
-      if (sudahAda) {
-        const lanjut = await tanya('Buku dengan ISBN ini sudah ada di database. Apakah ingin menambah eksemplar saja?');
+      if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 99) {
+        tampilPesan('error', 'Jumlah eksemplar harus bilangan bulat dari 1 sampai 99.');
+        return;
+      }
+      const nomor = urutanNomor(nomorIndukAwal, jumlah);
+      if (!nomor.length) {
+        tampilPesan('error', 'Untuk beberapa eksemplar, akhiri nomor induk dengan angka.');
+        return;
+      }
+      const isbn = cekIsbn.isbn13;
+      const cocok = b => bersihkanISBN(b.isbn) === isbn;
+      if (ambilData(KEY_TABEL_INDUK).some(cocok)) {
+        const lanjut = await tanya('ISBN sudah ada di master. Tambah eksemplar dan gunakan data formulir untuk semua eksemplar ISBN ini?');
         if (!lanjut) return;
-        induk[indexAda] = { isbn: isbnRaw, judul, penulis, penerbit, tahun, mapel, kelas };
-      } else {
-        induk.push({ isbn: isbnRaw, judul, penulis, penerbit, tahun, mapel, kelas });
-      }
-      simpanData(KEY_TABEL_INDUK, induk);
-
-      let koleksi = ambilData(KEY_KOLEKSI);
-      for (let i = 0; i < jumlah; i++) {
-        let noInduk = nomorIndukAwal;
-        if (jumlah > 1) noInduk = nomorIndukAwal + '.' + (i + 1);
-        koleksi.push({
-          id: Date.now() + '_' + i,
-          isbn: isbnRaw,
-          nomorInduk: noInduk,
-          status: 'tersedia',
-          tanggalInput: new Date().toISOString()
-        });
-      }
-      simpanData(KEY_KOLEKSI, koleksi);
-
-      // Kirim ke Google Sheets per eksemplar
-      for (let i = 0; i < jumlah; i++) {
-        let noInduk = nomorIndukAwal;
-        if (jumlah > 1) noInduk = nomorIndukAwal + '.' + (i + 1);
-        simpanKeSheets({
-          isbn: isbnRaw,
-          judul,
-          penulis,
-          penerbit,
-          tahun,
-          mapel,
-          kelas,
-          nomorInduk: noInduk
-        });
       }
 
-      tampilPesan('sukses', sudahAda ? jumlah + ' eksemplar berhasil ditambahkan!' : 'Buku baru berhasil disimpan!');
-      resetForm();
-    }
-    // ============================================================
-    // KONFIGURASI WEB APP GOOGLE APPS SCRIPT
-    // GANTI URL DI BAWAH INI SETELAH DEPLOY WEB APP
-    // ============================================================
-    // ============================================================
-    // PASTE URL WEB APP DEPLOY DI SINI (bukan URL library/editor!)
-    // Contoh benar: https://script.google.com/macros/s/AKfycbxxx/exec
-    // Salin dari: Deploy > Manage deployments > Copy URL
-    // ============================================================
-    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxfLNKxchGbBiweg3K_913xIkrHG1NlEn2DAKS4rA-wtL-n9ZbA2twVtjYgOs69gXEL/exec';
-
-    async function simpanKeSheets(data) {
-      console.log('[Google Sheets] Data yang akan dikirim:', data);
-
-      if (WEB_APP_URL.includes('XXXXXXXX')) {
-        tampilPesan('peringatan', 'Web App URL belum dikonfigurasi. Data hanya tersimpan lokal.');
-        return;
-      }
-
-      const payload = {
-        action: 'buku',
-        isbn: data.isbn || '',
-        judul: data.judul || '',
-        penulis: data.penulis || '',
-        penerbit: data.penerbit || '',
-        tahun: data.tahun || '',
-        mapel: data.mapel || '',
-        kelas: data.kelas || '',
-        nomorInduk: data.nomorInduk || ''
-      };
-
-      const result = await kirimJSONP(payload);
-      if (result.status === 'ok') {
-        console.log('[Google Sheets] Sukses:', result.message);
-      } else if (result.status === 'duplicate') {
-        console.warn('[Google Sheets] Duplikat:', result.message);
-      } else if (result.status === 'error') {
-        console.error('[Google Sheets] Gagal:', result.message);
-      }
-    }
-
-
-    function tampilPesanPinjam(tipe, teks) {
-      const el = document.getElementById('pesan-pinjam');
-      el.className = 'pesan pesan-' + tipe + ' aktif';
-      el.textContent = teks;
-      setTimeout(() => { el.classList.remove('aktif'); }, 5000);
-    }
-
-    function renderPilihBuku() {
-      const keyword = document.getElementById('cari-buku-pinjam').value.toLowerCase().trim();
-      const koleksi = ambilData(KEY_KOLEKSI);
       const induk = ambilData(KEY_TABEL_INDUK);
-      const pinjam = ambilData(KEY_PINJAM);
-      const container = document.getElementById('daftar-pilih-buku');
-      container.innerHTML = '';
-
-      // Buku yang sedang dipinjam
-      const dipinjamIds = new Set(pinjam.filter(p => p.status === 'dipinjam').map(p => p.nomorInduk));
-
-      const tersedia = koleksi.filter(item => {
-        if (dipinjamIds.has(item.nomorInduk)) return false;
-        if (!keyword) return true;
-        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
-        const teks = [item.nomorInduk, item.isbn, buku?.judul || '', buku?.penulis || ''].join(' ').toLowerCase();
-        return teks.includes(keyword);
-      });
-
-      if (tersedia.length === 0) {
-        container.innerHTML = '<p style="color:#888;font-size:14px;text-align:center;padding:12px;">Tidak ada buku tersedia</p>';
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const terpakai = new Set(koleksi.map(k => k.nomorInduk));
+      const dipinjam = nomorDipinjam();
+      const duplikat = nomor.find(n => terpakai.has(n) || dipinjam.has(n));
+      if (duplikat) {
+        tampilPesan('error', 'Nomor induk ' + duplikat + ' sudah digunakan. Pilih nomor lain.');
+        document.getElementById('nomor-induk-awal').focus();
         return;
       }
+      const buku = { isbn, judul, penulis, penerbit, tahun, mapel, kelas };
+      const index = induk.findIndex(cocok);
+      if (index === -1) induk.push(buku);
+      else induk[index] = buku;
 
-      tersedia.slice(0, 20).forEach(item => {
-        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
-        const div = document.createElement('div');
-        div.style.cssText = 'padding:10px;border:1px solid #eee;border-radius:8px;margin-bottom:6px;cursor:pointer;font-size:14px;';
-        div.innerHTML = '<strong>' + escapeHtml(buku?.judul || '?') + '</strong><br><span style="color:#666;font-size:12px;">Induk: ' + escapeHtml(item.nomorInduk) + ' | ISBN: ' + escapeHtml(item.isbn) + '</span>';
-        div.onclick = () => pilihBukuPinjam(item.nomorInduk, item.isbn, buku?.judul || '?', div);
-        if (bukuDipilihPinjam && bukuDipilihPinjam.nomorInduk === item.nomorInduk) {
-          div.style.borderColor = '#1976d2';
-          div.style.background = '#e3f2fd';
+      const waktu = Date.now();
+      const tanggalInput = new Date(waktu).toISOString();
+      nomor.forEach((nomorInduk, i) => {
+        koleksi.push({ id: waktu + '_' + i, isbn, nomorInduk, status: 'tersedia', tanggalInput, sheets: sheetsSiap() ? 'antre' : 'lokal' });
+      });
+      if (!simpanData(KEY_TABEL_INDUK, induk, KEY_KOLEKSI, koleksi)) return;
+
+      kembaliKeBeranda();
+      tampilPesan('sukses', jumlah + ' eksemplar tersimpan di perangkat ini.');
+      await kirimBukuTertunda();
+    }
+
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxfLNKxchGbBiweg3K_913xIkrHG1NlEn2DAKS4rA-wtL-n9ZbA2twVtjYgOs69gXEL/exec';
+    function sheetsSiap() {
+      return !!WEB_APP_URL && !/XXXXXXXX|PASTE_URL/.test(WEB_APP_URL) && document.body.dataset.sheets !== 'lokal';
+    }
+
+    async function kirimTransaksi(payload) {
+      if (!document.body.dataset.sesi) return kirimJSONP(payload);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 22000);
+      try {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        if (res.status === 401) {
+          location.replace('/');
+          return {status: 'error', code: 'sesi'};
         }
-        container.appendChild(div);
-      });
-      if (tersedia.length > 20) {
-        container.innerHTML += '<p style="color:#888;font-size:12px;text-align:center;">... dan ' + (tersedia.length - 20) + ' buku lainnya</p>';
+        if (res.status === 403) return {status: 'error', code: 'akses'};
+        const hasil = await res.json();
+        if (!res.ok && hasil?.status !== 'error') return {status: 'error', code: 'server'};
+        return hasil;
+      } catch (err) {
+        return {status: 'error', code: err.name === 'AbortError' ? 'timeout' : 'jaringan'};
+      } finally {
+        clearTimeout(timer);
       }
     }
 
-    function pilihBukuPinjam(nomorInduk, isbn, judul, el) {
-      bukuDipilihPinjam = { nomorInduk, isbn, judul };
-      const container = document.getElementById('daftar-pilih-buku');
-      Array.from(container.children).forEach(c => { c.style.borderColor = '#eee'; c.style.background = '#fff'; });
-      el.style.borderColor = '#1976d2';
-      el.style.background = '#e3f2fd';
+    const pesanSheets = {
+      lokal: 'Hanya di perangkat. Google Sheets belum dikonfigurasi.',
+      antre: 'Menunggu pengiriman.',
+      terkirim: 'Tercatat di Google Sheets.',
+      konflik: 'Nomor induk dipakai ISBN lain di Sheets. Periksa nomor induk.',
+      berbeda: 'ISBN dan nomor induk sudah ada, tetapi rincian berbeda. Periksa baris di Sheets.',
+      akses: 'Akses ditolak. Periksa izin Web App dan SHEETS_TOKEN.',
+      versi: 'Respons tidak sesuai. Periksa URL /exec dan versi Apps Script.',
+      sheet: 'Periksa ID spreadsheet, izin, dan log Apps Script.',
+      sesi: 'Masuk kembali sebagai admin.',
+      server: 'Server tidak dapat menghubungi Apps Script.',
+      timeout: 'Waktu tunggu habis. Pengiriman belum terkonfirmasi.',
+      jaringan: 'Belum ada konfirmasi. Periksa koneksi internet.',
+      lama: 'Data lama. Periksa Sheets sebelum mengirim.',
+      edit: 'Perubahan hanya di perangkat. Periksa baris lama di Sheets.',
+      gagal: 'Belum terkonfirmasi. Periksa Google Sheets.'
+    };
+    function statusKiriman(hasil) {
+      if (hasil?.status === 'ok') return 'terkirim';
+      if (hasil?.status === 'timeout') return 'timeout';
+      if (['akses','versi','sheet','sesi','server','timeout','jaringan','lokal','konflik','berbeda'].includes(hasil?.code)) return hasil.code;
+      return 'gagal';
     }
 
-    function hitungJatuhTempo(tanggalPinjam, lamaPinjam) {
-      const tgl = new Date(tanggalPinjam);
-      tgl.setDate(tgl.getDate() + parseInt(lamaPinjam));
-      return tgl;
+    async function cekSheets() {
+      const tombol = document.getElementById('cek-sheets');
+      const info = document.getElementById('hasil-cek-sheets');
+      if (!sheetsSiap() || document.body.dataset.sheets !== 'server') return;
+      tombol.disabled = true;
+      info.textContent = 'Memeriksa koneksi...';
+      const hasil = await kirimTransaksi({ action: 'status' });
+      info.textContent = hasil?.status === 'ok' && hasil.sheetName
+        ? 'Terhubung ke tab ' + hasil.sheetName + '.'
+        : pesanSheets[hasil?.status === 'ok' ? 'versi' : statusKiriman(hasil)];
+      tombol.disabled = false;
     }
 
-    function formatTanggal(dateStr) {
-      if (!dateStr) return '-';
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('id-ID');
+    let sedangKirim = false;
+    const otomatis = ['antre', 'jaringan', 'timeout', 'server', 'sesi'];
+    const bisaDiulang = item => item.sheets && !['terkirim', 'edit', 'lokal', 'berbeda', 'konflik'].includes(item.sheets);
+    function ringkasanSheets() {
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const tunggu = koleksi.filter(bisaDiulang);
+      const periksa = koleksi.filter(k => !bisaDiulang(k) && k.sheets !== 'terkirim').length;
+      const status = document.getElementById('ringkasan-sheets');
+      const ulang = document.getElementById('ulang-sheets');
+      document.getElementById('cek-sheets').hidden = document.body.dataset.sheets !== 'server';
+      ulang.hidden = !sheetsSiap() || !tunggu.length;
+      ulang.disabled = sedangKirim || !navigator.onLine;
+      ulang.textContent = sedangKirim ? 'Mengirim...' : 'Kirim ulang (' + tunggu.length + ')';
+      if (!sheetsSiap()) status.textContent = pesanSheets.lokal;
+      else if (tunggu.length) {
+        const alasan = navigator.onLine ? pesanSheets[tunggu[0].sheets] : 'Otomatis dicoba saat online.';
+        status.textContent = tunggu.length + ' eksemplar belum terkonfirmasi. ' + (sedangKirim ? 'Mengirim...' : alasan);
+      } else if (koleksi.length && !periksa) status.textContent = koleksi.length + ' eksemplar dari perangkat ini sudah dikonfirmasi Sheets.';
+      else status.textContent = 'Status pengiriman buku dari perangkat ini.';
+      if (periksa && sheetsSiap()) status.textContent += ' Periksa ' + periksa + ' eksemplar di menu Koleksi.';
     }
 
-    function selisihHari(tgl1, tgl2) {
-      const a = new Date(tgl1); a.setHours(0,0,0,0);
-      const b = new Date(tgl2); b.setHours(0,0,0,0);
-      return Math.round((b - a) / (1000 * 60 * 60 * 24));
-    }
-
-    async function simpanPinjam() {
-      const namaSiswa = document.getElementById('nama-siswa').value.trim();
-      const kelasSiswa = document.getElementById('kelas-siswa').value;
-      const tanggalPinjam = document.getElementById('tanggal-pinjam').value;
-      const lamaPinjam = parseInt(document.getElementById('lama-pinjam').value) || 7;
-
-      if (!namaSiswa) { tampilPesanPinjam('error', 'Nama siswa wajib diisi.'); return; }
-      if (!kelasSiswa) { tampilPesanPinjam('error', 'Pilih kelas siswa.'); return; }
-      if (!tanggalPinjam) { tampilPesanPinjam('error', 'Tanggal pinjam wajib diisi.'); return; }
-      if (!bukuDipilihPinjam) { tampilPesanPinjam('error', 'Pilih buku yang dipinjam.'); return; }
-
-      const id = 'P' + Date.now();
-      const data = {
-        id, namaSiswa, kelasSiswa,
-        nomorInduk: bukuDipilihPinjam.nomorInduk,
-        isbn: bukuDipilihPinjam.isbn,
-        judul: bukuDipilihPinjam.judul,
-        tanggalPinjam, lamaPinjam,
-        tanggalKembali: null,
-        status: 'dipinjam'
-      };
-
-      let pinjam = ambilData(KEY_PINJAM);
-      pinjam.push(data);
-      simpanData(KEY_PINJAM, pinjam);
-
-      // Kirim ke Sheets
-      kirimJSONP({
-        action: 'peminjaman',
-        id, namaSiswa, kelasSiswa,
-        nomorInduk: bukuDipilihPinjam.nomorInduk,
-        isbn: bukuDipilihPinjam.isbn,
-        judul: bukuDipilihPinjam.judul,
-        tanggalPinjam: String(tanggalPinjam),
-        lamaPinjam: String(lamaPinjam)
-      });
-
-      tampilPesanPinjam('sukses', 'Peminjaman berhasil disimpan!');
-      document.getElementById('nama-siswa').value = '';
-      document.getElementById('kelas-siswa').value = '';
-      document.getElementById('lama-pinjam').value = '7';
-      bukuDipilihPinjam = null;
-      document.getElementById('cari-buku-pinjam').value = '';
-      renderPilihBuku();
-      renderPinjamAktif();
-    }
-
-    async function kembalikanBuku(id) {
-      const ya = await tanya('Yakin buku ini dikembalikan?');
-      if (!ya) return;
-
-      let pinjam = ambilData(KEY_PINJAM);
-      const idxItem = pinjam.findIndex(p => p.id === id);
-      if (idxItem === -1) return;
-
-      pinjam[idxItem].status = 'kembali';
-      pinjam[idxItem].tanggalKembali = new Date().toISOString();
-      simpanData(KEY_PINJAM, pinjam);
-
-      kirimJSONP({ action: 'kembali', id });
-
-      tampilPesanPinjam('sukses', 'Buku berhasil dikembalikan.');
-      renderPinjamAktif();
-      renderPengingat();
-    }
-
-    function renderPinjamAktif() {
-      const pinjam = ambilData(KEY_PINJAM).filter(p => p.status === 'dipinjam');
-      const tbody = document.getElementById('tabel-pinjam-aktif');
-      tbody.innerHTML = '';
-      if (pinjam.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#888;">Belum ada peminjaman</td></tr>';
-        return;
+    // Status disimpan bersama eksemplar sebelum jaringan digunakan, termasuk saat HP offline.
+    async function kirimBukuTertunda(ulang = false, saatOnline = false) {
+      if (sedangKirim || !sheetsSiap() || !navigator.onLine) { ringkasanSheets(); return; }
+      sedangKirim = true;
+      const dicoba = new Set();
+      let terkirim = 0;
+      let gagal = 0;
+      try {
+        ringkasanSheets();
+        while (navigator.onLine) {
+          const batch = ambilData(KEY_KOLEKSI).filter(item =>
+            !dicoba.has(item.id) && (item.sheets === 'antre' ||
+              (saatOnline && otomatis.includes(item.sheets)) || (ulang && bisaDiulang(item)))).slice(0, 3);
+          if (!batch.length) break;
+          const master = new Map(ambilData(KEY_TABEL_INDUK).map(b => [bersihkanISBN(b.isbn), b]));
+          const hasil = await Promise.all(batch.map(item => {
+            dicoba.add(item.id);
+            const buku = master.get(bersihkanISBN(item.isbn));
+            if (!buku) return {status: 'error'};
+            return kirimTransaksi({ ...buku, action: 'buku', nomorInduk: item.nomorInduk });
+          }));
+          // Baca ulang agar penambahan dan perubahan lain selama pengiriman tetap tersimpan.
+          const koleksi = ambilData(KEY_KOLEKSI);
+          batch.forEach((awal, i) => {
+            const item = koleksi.find(k => k.id === awal.id && k.nomorInduk === awal.nomorInduk);
+            if (!item || item.sheets !== awal.sheets) return;
+            item.sheets = statusKiriman(hasil[i]);
+            if (item.sheets === 'terkirim') terkirim++;
+            else gagal++;
+          });
+          if (!simpanData(KEY_KOLEKSI, koleksi)) return;
+          ringkasanSheets();
+        }
+        if (gagal) tampilPesan('peringatan', gagal + ' eksemplar belum terkonfirmasi. Lihat status Google Sheets di beranda.');
+        else if (terkirim) tampilPesan('sukses', terkirim + ' eksemplar dikonfirmasi Google Sheets.');
+      } finally {
+        sedangKirim = false;
+        ringkasanSheets();
+        if (document.getElementById('hal-koleksi').classList.contains('aktif')) renderKoleksi();
       }
-      pinjam.sort((a,b) => new Date(a.tanggalPinjam) - new Date(b.tanggalPinjam));
-      pinjam.forEach(p => {
-        const jatuhTempo = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
-        const tr = document.createElement('tr');
-        tr.innerHTML = '<td>' + escapeHtml(p.namaSiswa) + '</td><td>' + escapeHtml(p.kelasSiswa) + '</td><td>' + escapeHtml(p.judul) + '<br><small>' + escapeHtml(p.nomorInduk) + '</small></td><td>' + formatTanggal(p.tanggalPinjam) + '</td><td>' + formatTanggal(jatuhTempo.toISOString()) + '</td><td><button class="btn btn-primer" style="margin:0;padding:6px 10px;font-size:12px;min-height:auto;width:auto;" onclick="kembalikanBuku(\'' + p.id + '\')">Kembali</button></td>';
-        tbody.appendChild(tr);
-      });
     }
 
-    function renderPengingat() {
-      const pinjam = ambilData(KEY_PINJAM).filter(p => p.status === 'dipinjam');
-      const hariIni = new Date(); hariIni.setHours(0,0,0,0);
-      const besok = new Date(hariIni); besok.setDate(besok.getDate() + 1);
-
-      const listHariIni = [];
-      const listBesok = [];
-      const listTerlambat = [];
-
-      pinjam.forEach(p => {
-        const jt = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
-        jt.setHours(0,0,0,0);
-        const diff = selisihHari(hariIni, jt);
-        if (diff === 0) listHariIni.push(p);
-        else if (diff === 1) listBesok.push(p);
-        else if (diff < 0) listTerlambat.push({...p, telat: Math.abs(diff)});
-      });
-
-      document.getElementById('ingat-hari-ini').textContent = listHariIni.length;
-      document.getElementById('ingat-besok').textContent = listBesok.length;
-      document.getElementById('ingat-terlambat').textContent = listTerlambat.length;
-
-      renderListPengingat('list-hari-ini', listHariIni);
-      renderListPengingat('list-besok', listBesok);
-      renderListPengingat('list-terlambat', listTerlambat, true);
+    async function kirimSatuBuku(id) {
+      const item = ambilData(KEY_KOLEKSI).find(k => k.id === id);
+      if (!item || sedangKirim || item.sheets === 'terkirim' || !sheetsSiap()) return;
+      if (!await tanya('Kirim eksemplar ' + item.nomorInduk + ' ke Google Sheets? Baris lama tidak akan diperbarui.')) return;
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const terkini = koleksi.find(k => k.id === id && k.nomorInduk === item.nomorInduk);
+      if (!terkini || terkini.sheets === 'terkirim') return;
+      terkini.sheets = 'antre';
+      if (!simpanData(KEY_KOLEKSI, koleksi)) return;
+      renderKoleksi();
+      await kirimBukuTertunda();
     }
 
-    function renderListPengingat(containerId, list, showTelat) {
-      const el = document.getElementById(containerId);
-      el.innerHTML = '';
-      if (list.length === 0) {
-        el.innerHTML = '<p style="color:#888;font-size:14px;padding:12px;text-align:center;">Tidak ada data</p>';
-        return;
+    // Batasi jumlah permintaan yang berjalan bersamaan saat menyimpan banyak eksemplar.
+    async function kirimKeSheets(daftar) {
+      if (!navigator.onLine || !sheetsSiap()) return;
+      let gagal = 0;
+      for (let i = 0; i < daftar.length; i += 3) {
+        const hasil = await Promise.all(daftar.slice(i, i + 3).map(kirimTransaksi));
+        gagal += hasil.filter(r => r?.status !== 'ok').length;
       }
-      list.forEach(p => {
-        const jt = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
-        const div = document.createElement('div');
-        div.className = 'kartu';
-        div.style.marginBottom = '8px';
-        div.style.padding = '12px';
-        let extra = showTelat ? '<span style="color:#c62828;font-weight:600;">Terlambat ' + p.telat + ' hari</span>' : '';
-        div.innerHTML = '<div style="font-weight:600;">' + escapeHtml(p.namaSiswa) + ' (' + escapeHtml(p.kelasSiswa) + ')</div><div style="font-size:14px;color:#444;">' + escapeHtml(p.judul) + ' — ' + escapeHtml(p.nomorInduk) + '</div><div style="font-size:12px;color:#666;margin-top:4px;">Jatuh tempo: ' + formatTanggal(jt.toISOString()) + (extra ? ' • ' + extra : '') + '</div>';
-        el.appendChild(div);
-      });
+      if (gagal) tampilPesan('peringatan', gagal + ' catatan tersimpan lokal, tetapi belum terkonfirmasi di Google Sheets. Periksa sheet.');
     }
 
-    async function kirimJSONP(payload) {
-      if (WEB_APP_URL.includes('XXXXXXXX') || WEB_APP_URL.includes('PASTE_URL')) return;
-      const params = new URLSearchParams(payload);
-      params.append('_', Date.now());
-      const cbName = 'gas_cb_' + Date.now();
-      const url = WEB_APP_URL + '?' + params.toString() + '&callback=' + cbName;
-      return new Promise((resolve) => {
-        const script = document.createElement('script');
-        const timer = setTimeout(() => { cleanup(); resolve({status:'timeout'}); }, 15000);
-        window[cbName] = function(result) { clearTimeout(timer); cleanup(); resolve(result); };
-        function cleanup() { if (script.parentNode) script.parentNode.removeChild(script); delete window[cbName]; }
-        script.onerror = function() { clearTimeout(timer); cleanup(); resolve({status:'error'}); };
-        script.src = url;
-        document.head.appendChild(script);
-      });
+    /* --- Koleksi --- */
+    function setFilterMapel(tombol, mapel) {
+      filterMapelAktif = mapel;
+      document.querySelectorAll('#filter-mapel .chip').forEach(c => c.classList.remove('aktif'));
+      tombol.classList.add('aktif');
+      renderKoleksi();
     }
     function renderKoleksi() {
       const koleksi = ambilData(KEY_KOLEKSI);
       const induk = ambilData(KEY_TABEL_INDUK);
       const keyword = document.getElementById('cari-koleksi').value.toLowerCase().trim();
-      document.getElementById('stat-judul').textContent = induk.length;
-      document.getElementById('stat-total').textContent = koleksi.length;
-      const tbody = document.getElementById('tabel-koleksi');
-      tbody.innerHTML = '';
+      const container = document.getElementById('daftar-koleksi');
+      const pilihanLama = new Set(Array.from(container.querySelectorAll('select'), el => el.value));
+      container.innerHTML = '';
       if (koleksi.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#888;">Belum ada data</td></tr>';
+        container.innerHTML = '<div class="kosong"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:64px;height:64px;stroke:var(--garis-2);margin-bottom:12px;"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg><p>Belum ada buku di koleksi</p><p class="keterangan-kecil">Tap Scan untuk menambah buku pertama</p></div>';
         return;
       }
-      const hasil = koleksi.filter(item => {
-        if (!keyword) return true;
-        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
-        const teks = [item.isbn, item.nomorInduk, buku?.judul || '', buku?.penulis || '', buku?.mapel || '', buku?.kelas || ''].join(' ').toLowerCase();
-        return teks.includes(keyword);
+      const dipinjam = nomorDipinjam();
+      const grupISBN = {};
+      const perIsbn = new Map(induk.map(b => [bersihkanISBN(b.isbn), b]));
+      koleksi.forEach(item => {
+        const key = bersihkanISBN(item.isbn);
+        if (!grupISBN[key]) grupISBN[key] = { isbn: item.isbn, items: [], buku: perIsbn.get(key) };
+        grupISBN[key].items.push(item);
       });
+      let hasil = Object.values(grupISBN);
+      if (keyword) {
+        hasil = hasil.filter(g => {
+          const teks = [g.isbn, bersihkanISBN(g.isbn), g.buku?.judul || '', g.buku?.penulis || '', g.buku?.mapel || '', g.buku?.kelas || ''].join(' ').toLowerCase();
+          return teks.includes(keyword) || bersihkanISBN(g.isbn) === normalisasiIsbn(keyword).isbn13 ||
+            g.items.some(item => item.nomorInduk.toLowerCase().includes(keyword));
+        });
+      }
+      if (filterMapelAktif) {
+        hasil = hasil.filter(g => g.buku?.mapel === filterMapelAktif);
+      }
       if (hasil.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#888;">Tidak ditemukan</td></tr>';
+        container.innerHTML = '<div class="kosong"><p>Tidak ditemukan</p></div>';
         return;
       }
-      hasil.slice(0, 200).forEach(item => {
-        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
-        const tr = document.createElement('tr');
-        tr.innerHTML = '<td>' + escapeHtml(item.nomorInduk) + '</td><td>' + escapeHtml(item.isbn) + '</td><td>' + escapeHtml(buku?.judul || '?') + '</td><td>' + escapeHtml(buku?.penulis || '?') + '</td><td>' + escapeHtml(buku?.kelas || '?') + '</td><td>' + escapeHtml(buku?.mapel || '?') + '</td>';
-        tbody.appendChild(tr);
+      hasil.forEach(g => {
+        const div = document.createElement('div');
+        div.className = 'kartu-buku';
+        div.innerHTML = '<div><div class="kartu-buku-judul">' + escapeHtml(g.buku?.judul || '?') + '</div><div class="kartu-buku-meta"><span>' + escapeHtml(g.buku?.mapel || '?') + '</span><span>Kelas ' + escapeHtml(g.buku?.kelas || '?') + '</span><span>' + g.items.length + ' eksemplar</span></div><div class="kartu-buku-meta" style="margin-top:4px;font-size:12px;">' + escapeHtml(g.buku?.penulis || '') + ' &bull; ' + escapeHtml(g.buku?.penerbit || '') + '</div></div>';
+        const aksi = document.createElement('div');
+        aksi.className = 'kartu-buku-aksi';
+        const pilihan = document.createElement('select');
+        pilihan.setAttribute('aria-label', 'Pilih nomor induk untuk diedit atau dihapus');
+        for (const item of g.items) {
+          const status = dipinjam.has(item.nomorInduk) ? 'Dipinjam' : 'Tersedia';
+          pilihan.add(new Option(item.nomorInduk + ' - ' + status, item.id));
+        }
+        const cocok = (keyword && g.items.find(item => item.nomorInduk.toLowerCase() === keyword)) ||
+          g.items.find(item => pilihanLama.has(String(item.id)));
+        if (cocok) pilihan.value = cocok.id;
+        const terpilih = () => g.items[pilihan.selectedIndex];
+        const btnEdit = document.createElement('button');
+        btnEdit.className = 'btn btn-sekunder btn-kecil';
+        btnEdit.textContent = 'Edit';
+        btnEdit.onclick = () => bukaModalEdit(terpilih().id);
+        const btnHapus = document.createElement('button');
+        btnHapus.className = 'btn btn-bahaya btn-kecil';
+        btnHapus.textContent = 'Hapus';
+        btnHapus.onclick = () => hapusBuku(terpilih().id);
+        const status = document.createElement('div');
+        status.className = 'status-kiriman';
+        const info = document.createElement('span');
+        const kirim = document.createElement('button');
+        kirim.className = 'btn btn-sekunder btn-kecil';
+        kirim.textContent = 'Kirim ke Sheets';
+        kirim.onclick = () => kirimSatuBuku(terpilih().id);
+        status.append(info, kirim);
+        pilihan.onchange = () => {
+          const item = terpilih();
+          btnHapus.disabled = dipinjam.has(item.nomorInduk);
+          info.textContent = pesanSheets[item.sheets] || pesanSheets.lama;
+          kirim.hidden = item.sheets === 'terkirim' || !sheetsSiap();
+          kirim.disabled = sedangKirim;
+        };
+        pilihan.onchange();
+        aksi.appendChild(pilihan);
+        aksi.appendChild(btnEdit);
+        aksi.appendChild(btnHapus);
+        div.appendChild(aksi);
+        div.appendChild(status);
+        container.appendChild(div);
       });
-      if (hasil.length > 200) {
-        const tr = document.createElement('tr');
-        tr.innerHTML = '<td colspan="6" style="text-align:center;color:#888;">... dan ' + (hasil.length - 200) + ' data lainnya</td>';
-        tbody.appendChild(tr);
-      }
-    }
-    function escapeHtml(text) {
-      if (!text) return '';
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
     }
 
     function eksporCSV() {
@@ -850,20 +1242,17 @@
       if (koleksi.length === 0) { tampilPesan('peringatan', 'Tidak ada data untuk diekspor.'); return; }
       const header = ['No. Induk', 'ISBN', 'Judul', 'Penulis', 'Penerbit', 'Tahun', 'Kelas', 'Mapel', 'Status', 'Tanggal Input'];
       const baris = [header.join(',')];
+      const dipinjam = nomorDipinjam();
       koleksi.forEach(item => {
         const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
-        baris.push([
-          csvCell(item.nomorInduk), csvCell(item.isbn), csvCell(buku?.judul), csvCell(buku?.penulis),
-          csvCell(buku?.penerbit), csvCell(buku?.tahun), csvCell(buku?.kelas), csvCell(buku?.mapel),
-          csvCell(item.status), csvCell(item.tanggalInput ? new Date(item.tanggalInput).toLocaleString('id-ID') : '')
-        ].join(','));
+        baris.push([csvCell(item.nomorInduk), csvCell(item.isbn), csvCell(buku?.judul), csvCell(buku?.penulis), csvCell(buku?.penerbit), csvCell(buku?.tahun), csvCell(buku?.kelas), csvCell(buku?.mapel), csvCell(dipinjam.has(item.nomorInduk) ? 'dipinjam' : 'tersedia'), csvCell(item.tanggalInput ? new Date(item.tanggalInput).toLocaleString('id-ID') : '')].join(','));
       });
-      const csv = '﻿' + baris.join(String.fromCharCode(10));
+      const csv = '\uFEFF' + baris.join(String.fromCharCode(10));
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'koleksi_perpustakaan_' + new Date().toISOString().slice(0,10) + '.csv';
+      a.download = 'koleksi_perpustakaan_' + tanggalLokal() + '.csv';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -872,18 +1261,639 @@
     }
     function csvCell(teks) {
       if (teks == null) return '';
-      const s = String(teks);
-      if (s.includes(',') || s.includes('"') || s.includes(String.fromCharCode(10))) {
-        return '"' + s.replace(/"/g, '""') + '"';
-      }
+      const nilai = String(teks);
+      const s = /^[=+@-]/.test(nilai.trimStart()) ? "'" + nilai : nilai;
+      if (s.includes(',') || s.includes('"') || s.includes(String.fromCharCode(10))) return '"' + s.replace(/"/g, '""') + '"';
       return s;
     }
 
+    /* --- Import CSV --- */
+    function importCSV(input) {
+      const file = input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onerror = () => tampilPesan('error', 'File CSV tidak dapat dibaca.');
+      reader.onload = function(e) {
+        const teks = e.target.result;
+        const baris = teks.split(/\r?\n/).filter(b => b.trim());
+        if (baris.length < 2) { tampilPesan('error', 'CSV kosong atau tidak valid.'); return; }
+        const header = parseCSVLine(baris[0]).map(nama => nama.toLowerCase());
+        if (!header.includes('isbn') || !header.includes('judul')) {
+          tampilPesan('error', 'Kolom ISBN dan Judul wajib ada. Gunakan Template CSV.');
+          return;
+        }
+        const induk = ambilData(KEY_TABEL_INDUK);
+        const dikenal = new Set(induk.map(b => bersihkanISBN(b.isbn)));
+        let ditambah = 0, duplikat = 0, salah = 0;
+        for (const barisData of baris.slice(1)) {
+          const kolom = parseCSVLine(barisData);
+          if (!kolom.some(Boolean)) continue;
+          const nilai = nama => kolom[header.indexOf(nama)] || '';
+          const norm = normalisasiIsbn(nilai('isbn'));
+          if (!norm.valid || !nilai('judul')) { salah++; continue; }
+          if (dikenal.has(norm.isbn13)) { duplikat++; continue; }
+          const buku = { isbn: norm.isbn13 };
+          for (const nama of kolomBuku) buku[nama] = nilai(nama);
+          induk.push(buku);
+          dikenal.add(norm.isbn13);
+          ditambah++;
+        }
+        if (ditambah && !simpanData(KEY_TABEL_INDUK, induk)) return;
+        tampilPesan(salah ? 'peringatan' : 'sukses', ditambah + ' judul ditambahkan ke master. ' + duplikat + ' duplikat, ' + salah + ' tidak valid. Tambah eksemplar melalui menu Scan.');
+        renderKoleksi();
+      };
+      reader.readAsText(file);
+      input.value = '';
+    }
+    function unduhTemplateCSV() {
+      const header = 'ISBN,Judul,Penulis,Penerbit,Tahun,Mapel,Kelas\n';
+      const baris = [
+        '9781234567897,Judul Buku 1,Penulis 1,Penerbit 1,2022,Matematika,7',
+        '9781234567880,Judul Buku 2,Penulis 2,Penerbit 2,2022,Bahasa Indonesia,8',
+        '9781234567873,Judul Buku 3,Penulis 3,Penerbit 3,2023,IPA,9',
+        ',,,,,,',
+        ',,,,,,',
+        ',,,,,,'
+      ].join('\n');
+      const blob = new Blob([header + baris], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.getElementById('link-template');
+      a.href = url;
+      a.download = 'template_master_buku.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    function parseCSVLine(line) {
+      const hasil = [];
+      let dalamKutip = false;
+      let nilai = '';
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (c === '"') {
+          if (dalamKutip && line[i+1] === '"') { nilai += '"'; i++; }
+          else { dalamKutip = !dalamKutip; }
+        } else if (c === ',' && !dalamKutip) {
+          hasil.push(nilai.trim());
+          nilai = '';
+        } else {
+          nilai += c;
+        }
+      }
+      hasil.push(nilai.trim());
+      return hasil;
+    }
+    function seedDataContoh() {
+      const induk = ambilData(KEY_TABEL_INDUK);
+      if (induk.length > 0) return;
+      const contoh = [
+        { isbn: '9786020333175', judul: 'Buku Bahasa Indonesia (contoh)', penulis: 'Tim Penulis', penerbit: 'Penerbit Contoh', tahun: '2005', mapel: 'Bahasa Indonesia', kelas: '9' },
+        { isbn: '9796559803', judul: 'Matematika Kelas VII Semester 1', penulis: 'Tim Kemendikbud', penerbit: 'Kemendikbud', tahun: '2022', mapel: 'Matematika', kelas: '7' },
+        { isbn: '9796559811', judul: 'Matematika Kelas VII Semester 2', penulis: 'Tim Kemendikbud', penerbit: 'Kemendikbud', tahun: '2022', mapel: 'Matematika', kelas: '7' }
+      ];
+      if (!simpanData(KEY_TABEL_INDUK, contoh)) return;
+      tampilPesan('info', 'Data contoh dimuat. Ganti ISBN dengan ISBN asli buku Anda.');
+    }
+
+    /* --- Data siswa dikelola admin --- */
+    const dialogSiswa = document.getElementById('dialog-siswa');
+    const pilihSiswa = document.getElementById('pilih-siswa');
+    const cariPeminjam = document.getElementById('cari-peminjam');
+    let idEditSiswa = null;
+    let daftarSaatPinjam = false;
+
+    function bukaFormSiswa(siswa = null, saatPinjam = false) {
+      idEditSiswa = siswa?.id || null;
+      daftarSaatPinjam = saatPinjam;
+      document.getElementById('judul-form-siswa').textContent = siswa ? 'Edit Siswa' : 'Daftarkan Siswa';
+      document.getElementById('nama-siswa').value = siswa?.nama || '';
+      document.getElementById('kelas-siswa').value = siswa?.kelas || '';
+      document.getElementById('nis-siswa').value = siswa?.nis || '';
+      document.getElementById('error-siswa').textContent = '';
+      dialogSiswa.showModal();
+    }
+
+    function simpanSiswa() {
+      const daftar = ambilData(KEY_SISWA);
+      const nama = document.getElementById('nama-siswa').value.trim().replace(/\s+/g, ' ');
+      const kelas = document.getElementById('kelas-siswa').value.trim().replace(/\s+/g, ' ').toUpperCase();
+      const nis = document.getElementById('nis-siswa').value.trim().toUpperCase();
+      const pesan = document.getElementById('error-siswa');
+      if (!nama || !kelas) {
+        pesan.textContent = 'Nama lengkap dan kelas wajib diisi.';
+        return;
+      }
+      const lainnya = daftar.filter(s => s.id !== idEditSiswa);
+      if (nis && lainnya.some(s => s.nis === nis)) {
+        pesan.textContent = 'NIS sudah terdaftar. Periksa juga daftar siswa yang diarsipkan.';
+        return;
+      }
+      if (lainnya.some(s => s.nama.toLowerCase() === nama.toLowerCase() && s.kelas === kelas && (!nis || !s.nis))) {
+        pesan.textContent = 'Nama dan kelas sudah terdaftar. Jika siswanya berbeda, lengkapi NIS masing-masing.';
+        return;
+      }
+      let siswa;
+      if (idEditSiswa) {
+        siswa = daftar.find(s => s.id === idEditSiswa);
+        if (!siswa) { pesan.textContent = 'Data siswa telah berubah. Buka kembali daftar siswa.'; return; }
+        Object.assign(siswa, {nama, kelas, nis});
+      } else {
+        const id = 'S-' + crypto.getRandomValues(new Uint32Array(3)).join('-');
+        siswa = {id, nama, kelas, nis, arsip: false};
+        daftar.push(siswa);
+      }
+      if (!simpanData(KEY_SISWA, daftar)) {
+        pesan.textContent = 'Gagal menyimpan siswa. Periksa ruang penyimpanan browser.';
+        return;
+      }
+      dialogSiswa.close();
+      if (daftarSaatPinjam) {
+        cariPeminjam.value = '';
+        renderPilihanSiswa(siswa.id);
+        pilihSiswa.focus();
+      } else {
+        document.getElementById('filter-siswa').value = siswa.arsip ? 'arsip' : 'aktif';
+        document.getElementById('cari-siswa').value = '';
+        renderSiswa();
+      }
+      tampilPesan('sukses', idEditSiswa ? 'Data siswa diperbarui.' : 'Siswa berhasil didaftarkan.');
+    }
+
+    function daftarSiswaCocok(teks, arsip = false) {
+      const kata = teks.toLowerCase().trim().split(/\s+/);
+      return ambilData(KEY_SISWA).filter(s => {
+        if (s.arsip !== arsip) return false;
+        const data = [s.nama, s.kelas, s.nis].join(' ').toLowerCase();
+        return kata.every(k => data.includes(k));
+      }).sort((a,b) => a.nama.localeCompare(b.nama, 'id') || a.kelas.localeCompare(b.kelas));
+    }
+
+    function renderPilihanSiswa(id = '') {
+      const daftar = daftarSiswaCocok(cariPeminjam.value);
+      pilihSiswa.replaceChildren(new Option('Pilih siswa', ''));
+      for (const s of daftar) {
+        pilihSiswa.add(new Option(s.nama + ' - ' + s.kelas + (s.nis ? ' - NIS ' + s.nis : ''), s.id));
+      }
+      pilihSiswa.value = daftar.some(s => s.id === id) ? id : '';
+      pilihSiswa.disabled = !daftar.length;
+      document.getElementById('info-peminjam').textContent = daftar.length
+        ? daftar.length + ' siswa tersedia.'
+        : (cariPeminjam.value ? 'Siswa tidak ditemukan.' : 'Belum ada siswa aktif.') + ' Gunakan tombol + Daftar untuk mendaftarkan siswa.';
+    }
+
+    async function ubahArsipSiswa(siswa) {
+      const aksi = siswa.arsip ? 'Aktifkan kembali' : 'Arsipkan';
+      if (!await tanya(aksi + ' ' + siswa.nama + ' (' + siswa.kelas + ')? Riwayat peminjaman tetap tersimpan.')) return;
+      const daftar = ambilData(KEY_SISWA);
+      const item = daftar.find(s => s.id === siswa.id);
+      if (!item || item.arsip !== siswa.arsip) { renderSiswa(); return; }
+      if (!item.arsip && ambilData(KEY_PINJAM).some(p => p.siswaId === item.id && p.status === 'dipinjam')) {
+        tampilPesan('error', 'Selesaikan pengembalian buku siswa ini sebelum mengarsipkan.');
+        return;
+      }
+      item.arsip = !item.arsip;
+      if (!simpanData(KEY_SISWA, daftar)) return;
+      renderSiswa();
+      tampilPesan('sukses', item.arsip ? 'Siswa diarsipkan.' : 'Siswa aktif kembali.');
+    }
+
+    function renderSiswa() {
+      const wadah = document.getElementById('daftar-siswa');
+      const arsip = document.getElementById('filter-siswa').value === 'arsip';
+      const daftar = daftarSiswaCocok(document.getElementById('cari-siswa').value, arsip);
+      const riwayat = new Map();
+      for (const p of ambilData(KEY_PINJAM)) {
+        if (!p.siswaId) continue;
+        if (!riwayat.has(p.siswaId)) riwayat.set(p.siswaId, []);
+        riwayat.get(p.siswaId).push(p);
+      }
+      document.getElementById('jumlah-siswa').textContent = daftar.length + ' siswa';
+      wadah.replaceChildren();
+      if (!daftar.length) {
+        wadah.innerHTML = '<p class="kosong">Tidak ada siswa di daftar ini.</p>';
+        return;
+      }
+      for (const s of daftar) {
+        const pinjaman = riwayat.get(s.id) || [];
+        const aktif = pinjaman.filter(p => p.status === 'dipinjam').length;
+        const kartu = document.createElement('article');
+        kartu.className = 'kartu kartu-padat';
+        kartu.innerHTML = '<h3></h3><p class="keterangan-kecil"></p>';
+        kartu.querySelector('h3').textContent = s.nama;
+        kartu.querySelector('p').textContent = 'Kelas ' + s.kelas + (s.nis ? ' | NIS ' + s.nis : '');
+        if (pinjaman.length) {
+          const detail = document.createElement('details');
+          detail.innerHTML = '<summary>Riwayat peminjaman (' + pinjaman.length + ')</summary><ul></ul>';
+          detail.ontoggle = () => {
+            const list = detail.querySelector('ul');
+            if (!detail.open || list.childElementCount) return;
+            for (const p of [...pinjaman].reverse()) {
+              const li = document.createElement('li');
+              li.textContent = p.judul + ' (' + p.nomorInduk + ') | ' + formatTanggal(p.tanggalPinjam) +
+                (p.status === 'dipinjam' ? ' | Dipinjam' : ' | Kembali ' + formatTanggal(p.tanggalKembali));
+              list.appendChild(li);
+            }
+          };
+          kartu.appendChild(detail);
+        }
+        const baris = document.createElement('div');
+        baris.className = 'baris-siswa';
+        baris.innerHTML = '<span class="badge"></span><button class="btn btn-sekunder btn-kecil">Edit</button><button class="btn btn-sekunder btn-kecil"></button>';
+        const [status, edit, ubah] = baris.children;
+        status.textContent = arsip ? 'Diarsipkan' : aktif + ' dipinjam';
+        status.classList.add(aktif ? 'badge-kuning' : 'badge-hijau');
+        edit.onclick = () => bukaFormSiswa(s);
+        ubah.textContent = arsip ? 'Aktifkan' : 'Arsipkan';
+        ubah.onclick = () => ubahArsipSiswa(s);
+        kartu.appendChild(baris);
+        wadah.appendChild(kartu);
+      }
+    }
+
+    /* --- Pinjam --- */
+    function nomorDipinjam(pinjam = ambilData(KEY_PINJAM)) {
+      return new Set(pinjam.filter(p => p.status === 'dipinjam').map(p => p.nomorInduk));
+    }
+    function renderPilihBuku() {
+      const keyword = document.getElementById('cari-buku-pinjam').value.toLowerCase().trim();
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const induk = ambilData(KEY_TABEL_INDUK);
+      const pinjam = ambilData(KEY_PINJAM);
+      const container = document.getElementById('daftar-pilih-buku');
+      container.innerHTML = '';
+      const dipinjamIds = nomorDipinjam(pinjam);
+      const tersedia = koleksi.filter(item => {
+        if (dipinjamIds.has(item.nomorInduk)) return false;
+        if (!keyword) return true;
+        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
+        const teks = [item.nomorInduk, item.isbn, buku?.judul || '', buku?.penulis || ''].join(' ').toLowerCase();
+        return teks.includes(keyword);
+      });
+      if (tersedia.length === 0) {
+        container.innerHTML = '<div class="kosong"><p>Tidak ada buku tersedia</p></div>';
+        return;
+      }
+      tersedia.slice(0, 15).forEach(item => {
+        const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
+        const div = document.createElement('div');
+        div.className = 'kartu kartu-padat';
+        div.style.cursor = 'pointer';
+        div.style.marginBottom = '8px';
+        div.innerHTML = '<div style="font-weight:600;font-size:14px;">' + escapeHtml(buku?.judul || '?') + '</div><div style="font-size:12px;color:var(--abu-1);margin-top:3px;">Induk: ' + escapeHtml(item.nomorInduk) + ' &bull; ISBN: ' + escapeHtml(item.isbn) + '</div>';
+        div.onclick = () => pilihBukuPinjam(item, buku?.judul || '?');
+        container.appendChild(div);
+      });
+      if (tersedia.length > 15) {
+        const more = document.createElement('p');
+        more.style.cssText = 'color:var(--abu-1);font-size:12px;text-align:center;margin-top:8px;';
+        more.textContent = '... dan ' + (tersedia.length - 15) + ' buku lainnya';
+        container.appendChild(more);
+      }
+    }
+    function pilihBukuPinjam({ id, nomorInduk, isbn }, judul) {
+      bukuDipilihPinjam = { id, nomorInduk, isbn, judul };
+      const terpilih = document.getElementById('buku-terpilih');
+      terpilih.innerHTML = '<div class="kartu kartu-padat" style="background:var(--bir-4);border-color:var(--bir-2);"><div style="font-weight:600;color:var(--bir-1);">Buku terpilih:</div><div style="font-size:14px;margin-top:4px;">' + escapeHtml(judul) + '</div><div style="font-size:12px;color:var(--abu-1);">Induk: ' + escapeHtml(nomorInduk) + '</div></div>';
+      if (pilihSiswa.value) document.getElementById('tanggal-pinjam').focus();
+      else cariPeminjam.focus();
+    }
+
+    function tanggalLokal(tanggal = new Date()) {
+      const bulan = String(tanggal.getMonth() + 1).padStart(2, '0');
+      const hari = String(tanggal.getDate()).padStart(2, '0');
+      return [tanggal.getFullYear(), bulan, hari].join('-');
+    }
+    function hitungJatuhTempo(tanggalPinjam, lamaPinjam) {
+      const tgl = new Date(tanggalPinjam + 'T00:00:00');
+      tgl.setDate(tgl.getDate() + parseInt(lamaPinjam));
+      return tgl;
+    }
+    function formatTanggal(dateStr) {
+      if (!dateStr) return '-';
+      const d = new Date(dateStr);
+      return d.toLocaleDateString('id-ID');
+    }
+    function selisihHari(tgl1, tgl2) {
+      const a = new Date(tgl1); a.setHours(0,0,0,0);
+      const b = new Date(tgl2); b.setHours(0,0,0,0);
+      return Math.round((b - a) / (1000 * 60 * 60 * 24));
+    }
+    async function simpanPinjam() {
+      const siswa = ambilData(KEY_SISWA).find(s => !s.arsip && s.id === pilihSiswa.value);
+      const tanggalPinjam = document.getElementById('tanggal-pinjam').value;
+      const lamaPinjam = Number(document.getElementById('lama-pinjam').value);
+
+      if (!bukuDipilihPinjam) { tampilPesan('error', 'Pilih buku yang dipinjam.'); return; }
+      if (!siswa) {
+        renderPilihanSiswa();
+        tampilPesan('error', 'Pilih siswa aktif dari daftar peminjam.');
+        return;
+      }
+      const { id: siswaId, nama: namaSiswa, kelas: kelasSiswa } = siswa;
+      if (!tanggalPinjam) { tampilPesan('error', 'Tanggal pinjam wajib diisi.'); return; }
+      if (!Number.isInteger(lamaPinjam) || lamaPinjam < 1 || lamaPinjam > 30) {
+        tampilPesan('error', 'Lama pinjam harus 1 sampai 30 hari penuh.');
+        return;
+      }
+
+      const pinjam = ambilData(KEY_PINJAM);
+      const item = ambilData(KEY_KOLEKSI).find(k => k.id === bukuDipilihPinjam.id);
+      if (!item || item.nomorInduk !== bukuDipilihPinjam.nomorInduk || nomorDipinjam(pinjam).has(item.nomorInduk)) {
+        batalkanPilihanBuku();
+        renderPilihBuku();
+        tampilPesan('error', 'Buku telah berubah atau sedang dipinjam. Pilih kembali buku yang tersedia.');
+        return;
+      }
+      const id = 'P' + Date.now();
+      const data = { id, siswaId, namaSiswa, kelasSiswa, nisSiswa: siswa.nis, nomorInduk: bukuDipilihPinjam.nomorInduk, isbn: bukuDipilihPinjam.isbn, judul: bukuDipilihPinjam.judul, tanggalPinjam, lamaPinjam, tanggalKembali: null, status: 'dipinjam' };
+      pinjam.push(data);
+      if (!simpanData(KEY_PINJAM, pinjam)) return;
+
+      // Identitas siswa tetap di perangkat admin. Gunakan ID internal untuk salinan di Sheets.
+      kirimKeSheets([{ action: 'peminjaman', id, namaSiswa: siswaId, kelasSiswa: '-', nomorInduk: bukuDipilihPinjam.nomorInduk, isbn: bukuDipilihPinjam.isbn, judul: bukuDipilihPinjam.judul, tanggalPinjam: String(tanggalPinjam), lamaPinjam: String(lamaPinjam) }]);
+
+      tampilPesan('sukses', 'Peminjaman berhasil disimpan!');
+      cariPeminjam.value = '';
+      document.getElementById('cari-pengembalian').value = '';
+      renderPilihanSiswa();
+      document.getElementById('lama-pinjam').value = '7';
+      document.getElementById('cari-buku-pinjam').value = '';
+      document.getElementById('tanggal-pinjam').value = tanggalLokal();
+      batalkanPilihanBuku();
+      renderPilihBuku();
+      renderPinjamAktif();
+    }
+    function batalkanPilihanBuku() {
+      bukuDipilihPinjam = null;
+      document.getElementById('buku-terpilih').innerHTML = '';
+    }
+    async function kembalikanBuku(id) {
+      const transaksi = ambilData(KEY_PINJAM).find(p => p.id === id && p.status === 'dipinjam');
+      if (!transaksi) return;
+      const ya = await tanya('Catat pengembalian ' + transaksi.judul + ' (' + transaksi.nomorInduk + ') dari ' + transaksi.namaSiswa + ' kelas ' + transaksi.kelasSiswa + '?');
+      if (!ya) return;
+      let pinjam = ambilData(KEY_PINJAM);
+      const idxItem = pinjam.findIndex(p => p.id === id);
+      if (idxItem === -1 || pinjam[idxItem].status !== 'dipinjam') return;
+      pinjam[idxItem].status = 'kembali';
+      pinjam[idxItem].tanggalKembali = new Date().toISOString();
+      if (!simpanData(KEY_PINJAM, pinjam)) return;
+      kirimKeSheets([{ action: 'kembali', id }]);
+      tampilPesan('sukses', 'Buku berhasil dikembalikan.');
+      renderPinjamAktif();
+      renderPilihBuku();
+      renderPengingat();
+    }
+    function renderPinjamAktif() {
+      const cari = document.getElementById('cari-pengembalian').value.trim().toLowerCase();
+      const pinjam = ambilData(KEY_PINJAM).filter(p => p.status === 'dipinjam' &&
+        [p.namaSiswa, p.kelasSiswa, p.nisSiswa, p.judul, p.nomorInduk].join(' ').toLowerCase().includes(cari));
+      const container = document.getElementById('list-pinjam-aktif');
+      container.innerHTML = '';
+      if (pinjam.length === 0) {
+        container.innerHTML = '<div class="kosong"><p>' + (cari ? 'Pinjaman tidak ditemukan' : 'Belum ada peminjaman aktif') + '</p></div>';
+        return;
+      }
+      pinjam.sort((a,b) => new Date(a.tanggalPinjam) - new Date(b.tanggalPinjam));
+      pinjam.forEach(p => {
+        const jatuhTempo = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
+        const diff = selisihHari(new Date(), jatuhTempo);
+        let badgeClass = 'badge-hijau';
+        let badgeText = diff + ' hari lagi';
+        if (diff < 0) { badgeClass = 'badge-merah'; badgeText = 'Terlambat ' + Math.abs(diff) + ' hari'; }
+        else if (diff === 0) { badgeClass = 'badge-kuning'; badgeText = 'Jatuh tempo hari ini'; }
+        else if (diff === 1) { badgeClass = 'badge-kuning'; badgeText = 'Besok jatuh tempo'; }
+        const div = document.createElement('div');
+        div.className = 'kartu kartu-padat';
+        div.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><div><div style="font-weight:600;font-size:15px;">' + escapeHtml(p.namaSiswa) + ' <span style="color:var(--abu-1);font-weight:400;">' + escapeHtml(p.kelasSiswa) + (p.nisSiswa ? ' | NIS ' + escapeHtml(p.nisSiswa) : '') + '</span></div><div style="font-size:13px;color:var(--teks-2);margin-top:3px;">' + escapeHtml(p.judul) + '</div><div style="font-size:12px;color:var(--abu-1);margin-top:2px;">Induk: ' + escapeHtml(p.nomorInduk) + ' &bull; Kembali: ' + formatTanggal(jatuhTempo.toISOString()) + '</div></div><span class="badge ' + badgeClass + '" style="white-space:nowrap;flex-shrink:0;">' + badgeText + '</span></div>';
+        const btnKembali = document.createElement('button');
+        btnKembali.className = 'btn btn-primer btn-kecil';
+        btnKembali.style.cssText = 'margin-top:10px;width:auto;';
+        btnKembali.textContent = 'Kembalikan';
+        btnKembali.onclick = () => kembalikanBuku(p.id);
+        div.appendChild(btnKembali);
+        container.appendChild(div);
+      });
+    }
+
+    /* --- Pengingat --- */
+    function renderPengingat() {
+      const pinjam = ambilData(KEY_PINJAM).filter(p => p.status === 'dipinjam');
+      const hariIni = new Date(); hariIni.setHours(0,0,0,0);
+      const terlambat = [];
+      const sekarang = [];
+      const besokList = [];
+      const aman = [];
+      pinjam.forEach(p => {
+        const jt = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
+        jt.setHours(0,0,0,0);
+        const diff = selisihHari(hariIni, jt);
+        if (diff < 0) terlambat.push({...p, diff: Math.abs(diff), label: 'Terlambat ' + Math.abs(diff) + ' hari', badge: 'badge-merah'});
+        else if (diff === 0) sekarang.push({...p, diff: 0, label: 'Jatuh tempo hari ini', badge: 'badge-kuning'});
+        else if (diff === 1) besokList.push({...p, diff: 1, label: 'Besok jatuh tempo', badge: 'badge-kuning'});
+        else aman.push({...p, diff: diff, label: diff + ' hari lagi', badge: 'badge-hijau'});
+      });
+      document.getElementById('ingat-terlambat').textContent = terlambat.length;
+      document.getElementById('ingat-sekarang').textContent = sekarang.length;
+      document.getElementById('ingat-besok').textContent = besokList.length;
+      renderGrupPengingat('grup-terlambat', 'Terlambat', terlambat, true);
+      renderGrupPengingat('grup-sekarang', 'Jatuh Tempo Hari Ini', sekarang, true);
+      renderGrupPengingat('grup-besok', 'Jatuh Tempo Besok', besokList, true);
+      renderGrupPengingat('grup-aman', 'Aman', aman, false);
+    }
+    function renderGrupPengingat(containerId, judul, list, showJudul) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = '';
+      if (list.length === 0) return;
+      if (showJudul) {
+        const h2 = document.createElement('h2');
+        h2.textContent = judul;
+        el.appendChild(h2);
+      }
+      list.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'kartu kartu-padat';
+        div.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><div><div style="font-weight:600;font-size:15px;">' + escapeHtml(p.namaSiswa) + ' <span style="color:var(--abu-1);font-weight:400;">' + escapeHtml(p.kelasSiswa) + (p.nisSiswa ? ' | NIS ' + escapeHtml(p.nisSiswa) : '') + '</span></div><div style="font-size:13px;color:var(--teks-2);margin-top:3px;">' + escapeHtml(p.judul) + ' &bull; ' + escapeHtml(p.nomorInduk) + '</div></div><span class="badge ' + p.badge + '" style="white-space:nowrap;flex-shrink:0;">' + p.label + '</span></div>';
+        el.appendChild(div);
+      });
+    }
+
+    /* --- Ringkasan Beranda --- */
+    function renderRingkasan() {
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const pinjam = ambilData(KEY_PINJAM).filter(p => p.status === 'dipinjam');
+      const hariIni = new Date(); hariIni.setHours(0,0,0,0);
+      let jatuhTempo = 0;
+      pinjam.forEach(p => {
+        const jt = hitungJatuhTempo(p.tanggalPinjam, p.lamaPinjam);
+        jt.setHours(0,0,0,0);
+        const diff = selisihHari(hariIni, jt);
+        if (diff <= 1) jatuhTempo++;
+      });
+      document.getElementById('stat-didata').textContent = koleksi.length;
+      document.getElementById('stat-dipinjam').textContent = pinjam.length;
+      document.getElementById('stat-jatuh-tempo').textContent = jatuhTempo;
+    }
+
+    /* --- Edit / Hapus --- */
+    let editIdSaatIni = null;
+    function bukaModalEdit(id) {
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const induk = ambilData(KEY_TABEL_INDUK);
+      const item = koleksi.find(k => k.id === id);
+      if (!item) return;
+      const buku = induk.find(b => bersihkanISBN(b.isbn) === bersihkanISBN(item.isbn));
+      if (!buku) return;
+      editIdSaatIni = id;
+      document.getElementById('edit-isbn').value = item.isbn;
+      document.getElementById('edit-judul').value = buku.judul || '';
+      document.getElementById('edit-penulis').value = buku.penulis || '';
+      document.getElementById('edit-penerbit').value = buku.penerbit || '';
+      document.getElementById('edit-tahun').value = buku.tahun || '';
+      document.getElementById('edit-mapel').value = buku.mapel || '';
+      document.getElementById('edit-kelas').value = buku.kelas || '';
+      const nomor = document.getElementById('edit-nomor-induk');
+      nomor.value = item.nomorInduk || '';
+      nomor.disabled = nomorDipinjam().has(item.nomorInduk);
+      document.getElementById('modal-edit-overlay').classList.add('aktif');
+    }
+    function tutupModalEdit() {
+      document.getElementById('modal-edit-overlay').classList.remove('aktif');
+      editIdSaatIni = null;
+    }
+    function simpanEditBuku() {
+      if (!editIdSaatIni) return;
+      const judul = document.getElementById('edit-judul').value.trim();
+      const penulis = document.getElementById('edit-penulis').value.trim();
+      const penerbit = document.getElementById('edit-penerbit').value.trim();
+      const tahun = document.getElementById('edit-tahun').value.trim();
+      const mapel = document.getElementById('edit-mapel').value;
+      const kelas = document.getElementById('edit-kelas').value;
+      const nomorInduk = document.getElementById('edit-nomor-induk').value.trim();
+      if (!judul) { alert('Judul wajib diisi.'); return; }
+      if (!mapel) { alert('Pilih mata pelajaran.'); return; }
+      if (!kelas) { alert('Pilih kelas.'); return; }
+      if (!nomorInduk) { alert('Nomor induk wajib diisi.'); return; }
+      let koleksi = ambilData(KEY_KOLEKSI);
+      let induk = ambilData(KEY_TABEL_INDUK);
+      const itemIndex = koleksi.findIndex(k => k.id === editIdSaatIni);
+      if (itemIndex === -1) { tutupModalEdit(); return; }
+      const isbn = koleksi[itemIndex].isbn;
+      const lama = koleksi[itemIndex].nomorInduk;
+      if (nomorInduk !== lama) {
+        const dipinjam = nomorDipinjam();
+        if (dipinjam.has(lama)) { tampilPesan('error', 'Kembalikan buku sebelum mengubah nomor induk.'); return; }
+        if (dipinjam.has(nomorInduk) || koleksi.some(k => k.nomorInduk === nomorInduk)) {
+          tampilPesan('error', 'Nomor induk sudah digunakan.');
+          return;
+        }
+        koleksi[itemIndex].nomorInduk = nomorInduk;
+      }
+      const indukIndex = induk.findIndex(b => bersihkanISBN(b.isbn) === bersihkanISBN(isbn));
+      if (indukIndex === -1) { tampilPesan('error', 'Data master buku tidak ditemukan.'); return; }
+      const revisi = { isbn, judul, penulis, penerbit, tahun, mapel, kelas };
+      const berubah = kolomBuku.some(nama => revisi[nama] !== induk[indukIndex][nama]);
+      for (const k of koleksi) {
+        if ((k.id === editIdSaatIni && nomorInduk !== lama) ||
+            (berubah && bersihkanISBN(k.isbn) === bersihkanISBN(isbn))) {
+          if (k.sheets !== 'antre' || sedangKirim) k.sheets = 'edit';
+        }
+      }
+      induk[indukIndex] = revisi;
+      if (!simpanData(KEY_TABEL_INDUK, induk, KEY_KOLEKSI, koleksi)) return;
+      if (bukuDipilihPinjam?.id === editIdSaatIni) batalkanPilihanBuku();
+      tutupModalEdit();
+      renderKoleksi();
+      tampilPesan('sukses', 'Data buku berhasil diperbarui!');
+    }
+    async function hapusBuku(id) {
+      const koleksi = ambilData(KEY_KOLEKSI);
+      const item = koleksi.find(k => k.id === id);
+      if (!item) return;
+      if (nomorDipinjam().has(item.nomorInduk)) {
+        tampilPesan('error', 'Kembalikan buku sebelum menghapus eksemplar ini.');
+        return;
+      }
+      const ya = await tanya('Yakin hapus buku dengan nomor induk "' + item.nomorInduk + '"?');
+      if (!ya) return;
+      const terbaru = ambilData(KEY_KOLEKSI);
+      if (!terbaru.some(k => k.id === id && k.nomorInduk === item.nomorInduk) || nomorDipinjam().has(item.nomorInduk)) {
+        tampilPesan('error', 'Buku telah berubah atau sedang dipinjam. Penghapusan dibatalkan.');
+        renderKoleksi();
+        return;
+      }
+      // Data master tetap tersedia untuk pencarian dan eksemplar berikutnya.
+      if (!simpanData(KEY_KOLEKSI, terbaru.filter(k => k.id !== id))) return;
+      if (bukuDipilihPinjam?.id === id) batalkanPilihanBuku();
+      renderKoleksi();
+      tampilPesan('sukses', 'Buku berhasil dihapus.');
+    }
+
+    /* --- Kirim ke Sheets --- */
+    let nomorPermintaan = 0;
+    async function kirimJSONP(payload) {
+      if (!WEB_APP_URL || WEB_APP_URL.includes('XXXXXXXX') || WEB_APP_URL.includes('PASTE_URL')) return {status:'skip'};
+      const params = new URLSearchParams(payload);
+      params.append('_', Date.now());
+      const cbName = 'gas_cb_' + Date.now() + '_' + (++nomorPermintaan);
+      const url = WEB_APP_URL + '?' + params.toString() + '&callback=' + cbName;
+      return new Promise((resolve) => {
+        const script = document.createElement('script');
+        const timer = setTimeout(() => { cleanup(); resolve({status:'timeout'}); }, 15000);
+        window[cbName] = function(result) { clearTimeout(timer); cleanup(); resolve(result); };
+        function cleanup() { if (script.parentNode) script.parentNode.removeChild(script); delete window[cbName]; }
+        script.src = url;
+        script.onerror = () => { clearTimeout(timer); cleanup(); resolve({status:'error'}); };
+        document.head.appendChild(script);
+      });
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    /* --- Offline Detection --- */
+    function updateOfflineStatus() {
+      const banner = document.getElementById('banner-offline');
+      if (!navigator.onLine) banner.classList.add('aktif');
+      else banner.classList.remove('aktif');
+    }
+    window.addEventListener('online', () => {
+      updateOfflineStatus();
+      kirimBukuTertunda(false, true);
+    });
+    window.addEventListener('offline', () => { updateOfflineStatus(); ringkasanSheets(); });
+    window.addEventListener('pageshow', e => {
+      if (e.persisted && !document.body.dataset.sesi) kirimBukuTertunda(false, true);
+    });
+
+    /* --- Init --- */
     (function init() {
-      if (!localStorage.getItem(KEY_TABEL_INDUK)) simpanData(KEY_TABEL_INDUK, []);
-      if (!localStorage.getItem(KEY_KOLEKSI)) simpanData(KEY_KOLEKSI, []);
-      if (!localStorage.getItem(KEY_PINJAM)) simpanData(KEY_PINJAM, []);
-      console.log('PustakaSMP siap. Data lokal sudah diinisialisasi.');
+      const sesi = Number(document.body.dataset.sesi);
+      if (sesi) {
+        const keluar = document.getElementById('keluar-admin');
+        keluar.hidden = false;
+        keluar.onsubmit = () => localStorage.setItem('pustaka_keluar', String(Date.now()));
+        const kunci = () => {
+          document.body.replaceChildren();
+          location.replace('/');
+        };
+        window.addEventListener('storage', e => {
+          if (e.key === 'pustaka_keluar') document.body.replaceChildren();
+        });
+        window.addEventListener('pageshow', e => { if (e.persisted) kunci(); });
+        setTimeout(kunci, Math.max(0, sesi - Date.now()));
+        if (document.body.dataset.sheets === 'lokal') {
+          tampilPesan('info', 'Mode lokal. Salinan ke Google Sheets belum dikonfigurasi.');
+        }
+      }
+      updateOfflineStatus();
+      renderRingkasan();
+      kirimBukuTertunda(false, true);
+      console.log('PustakaSMP siap.');
+      console.log('Tip: Panggil seedDataContoh() di console untuk memuat data contoh.');
     })();
   </script>
 </body>

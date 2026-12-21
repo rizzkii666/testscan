@@ -1,0 +1,9 @@
+{
+  "functions": {
+    "api/admin.js": { "includeFiles": "index.html" }
+  },
+  "routes": [
+    { "src": "/style\\.css", "dest": "/style.css" },
+    { "src": "/(.*)", "dest": "/api/admin" }
+  ]
+}

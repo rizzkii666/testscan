@@ -1,76 +1,86 @@
-# Deploy PustakaSMP ke Google Sheets via Apps Script Web App
+# PustakaSMP dan Google Sheets
 
-## 1. Siapkan Google Spreadsheet
+## Alur admin perpustakaan
 
-1. Buka Google Sheets dan buat spreadsheet baru.
-2. Ubah nama sheet pertama menjadi **Koleksi** (klik kanan tab sheet → Rename).
-3. Isi baris pertama (header) secara manual, atau biarkan Apps Script membuatnya otomatis:
+Hanya petugas yang mengoperasikan aplikasi. Siswa tidak memiliki akun atau kata sandi.
 
-   | A     | B      | C        | D         | E     | F      | G      | H            | I              |
-   |-------|--------|----------|-----------|-------|--------|--------|--------------|----------------|
-   | ISBN  | Judul  | Penulis  | Penerbit  | Tahun | Mapel  | Kelas  | Nomor Induk  | Tanggal Input  |
+1. Di menu **Siswa**, pilih **Daftarkan Siswa**. Masukkan nama dan kelas. NIS opsional, tetapi diperlukan bagi kedua siswa bila nama dan kelasnya sama. NIS harus unik, termasuk pada data arsip.
+2. Buka **Pinjam**, pilih eksemplar, cari siswa berdasarkan nama, kelas atau NIS, lalu pilih peminjam dari daftar. Jika belum ada, gunakan **+ Daftar**. Setelah tanggal dan lama pinjam diperiksa, pilih **Simpan Peminjaman**.
+3. Untuk pengembalian, cari transaksi di **Peminjaman Aktif** lalu pilih **Kembalikan**. Di **Siswa**, petugas dapat melihat riwayat, memperbarui kelas dan mengarsipkan siswa setelah semua buku dikembalikan. Riwayat tetap memakai identitas saat transaksi dicatat.
+4. Transaksi lama tanpa ID siswa tetap muncul di peminjaman aktif dan pengingat sampai dikembalikan. Aplikasi tidak mengaitkannya ke profil baru berdasarkan kemiripan nama.
 
-4. Catat **Spreadsheet ID** dari URL:
-   https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
+## Login admin di Vercel
 
-## 2. Buat Google Apps Script
+Gunakan konfigurasi [routes di Vercel](https://vercel.com/docs/project-configuration/vercel-json) dalam `vercel.json` dan fungsi `api/admin.js` yang disertakan. Atur variabel lingkungan di pengaturan proyek Vercel sebelum deployment. Jangan menaruh rahasia di HTML, repositori atau nama variabel publik.
 
-1. Di spreadsheet, klik menu **Extensions → Apps Script**.
-2. Hapus kode default `function myFunction() {}`.
-3. Salin seluruh isi file `apps-script.gs` dari folder proyek ini ke editor Apps Script.
-4. Ganti nilai SPREADSHEET_ID di baris atas dengan ID spreadsheet Anda.
-5. Simpan project (Ctrl+S). Beri nama project, misalnya **PustakaSMP**.
+| Variabel | Pengaturan |
+| --- | --- |
+| `ADMIN_PASSWORD` | Kata sandi admin, 12 sampai 256 karakter. |
+| `SESSION_SECRET` | Nilai acak rahasia terpisah dengan panjang minimal 32 karakter untuk menandatangani sesi. |
+| `SHEETS_WEB_APP_URL` | URL Web App Google Apps Script berakhiran `/exec`. Opsional untuk mode lokal. |
+| `SHEETS_TOKEN` | Rahasia acak terpisah untuk menulis ke Sheets. Samakan dengan properti skrip `SHEETS_TOKEN`. |
 
-## 3. Deploy sebagai Web App
+Tanpa dua variabel pertama, halaman Vercel menolak akses. Sesi berlaku delapan jam. Tekan **Keluar** di beranda setelah selesai. Jika salah satu dari dua variabel Sheets belum diisi, aplikasi menyimpan transaksi secara lokal saja. Setelah mengubah variabel, deploy ulang Vercel lalu uji dari jendela privat. Pastikan alamat utama dan `/index.html` sama-sama menampilkan formulir masuk.
 
-1. Klik tombol **Deploy** → **New deployment**.
-2. Klik ikon roda gigi (⚙️) → pilih **Web app**.
-3. Isi konfigurasi:
-   - Description: PustakaSMP Web App v1
-   - Execute as: Me
-   - Who has access: **Anyone** (siapa pun yang punya link)
-4. Klik **Deploy**.
-5. Pada dialog otorisasi, klik **Authorize access** → pilih akun → **Advanced** → **Go to PustakaSMP (unsafe)** → **Allow**.
-6. Salin **Web App URL** yang muncul (berformat https://script.google.com/macros/s/AKfyc.../exec).
+Membuka `index.html` langsung atau memakai hosting statis biasa tidak menjalankan login server. Gunakan cara itu hanya pada perangkat dan profil browser khusus petugas. Sesi Vercel membatasi akses ke halaman dan penerusan transaksi. Data di penyimpanan browser tetap bisa dibaca oleh orang yang memiliki akses ke profil perangkat tersebut.
 
-## 4. Hubungkan ke Frontend
+## Integrasi Google Sheets
 
-1. Buka file `index.html` di proyek ini.
-2. Cari baris `const WEB_APP_URL = 'https://script.google.com/macros/s/XXXXXXXX.../exec';`
-3. Ganti URL tersebut dengan Web App URL yang sudah Anda salin.
-4. Simpan file.
+Gunakan **`google-apps-script.gs`** untuk aplikasi ini. Berkas `apps-script.gs` adalah versi lama untuk klien HTTP yang memakai JSON dan POST. Jangan memasang kedua berkas dalam satu proyek Apps Script karena nama fungsi dan konstanta bertabrakan.
 
-## 5. Uji Coba
+Pada instalasi Vercel, isi **Project Settings > Script Properties > SHEETS_TOKEN** di Apps Script. Setelah kode terbaru diterapkan, hanya server dengan token yang cocok dapat menulis. Tanpa properti ini, endpoint masih menerima penulisan JSONP lama. Menyetel token menonaktifkan penulisan langsung dari `index.html` lokal. Pencarian ISBN masih memakai JSONP. Periksa juga deployment lama yang masih aktif sebelum menggunakan data nyata.
 
-1. Buka `index.html` di browser.
-2. Isi form dan simpan buku.
-3. Buka Google Sheet Anda — data baru seharusnya muncul dalam beberapa detik.
+## Penyimpanan data
 
----
+Aplikasi membaca koleksi, data master, daftar siswa dan peminjaman dari `localStorage` di browser. Perangkat, profil browser dan alamat situs yang berbeda memiliki penyimpanan tersendiri. Ekspor koleksi sebelum menghapus data situs atau pindah alamat.
 
-## Penanganan Masalah CORS
+- **Google Sheets** menerima salinan penambahan eksemplar, peminjaman dan pengembalian saat tersambung. Untuk buku, aplikasi menyimpan status pengiriman pada setiap eksemplar. Saat koneksi kembali atau aplikasi dibuka ulang, aplikasi mencoba lagi pengiriman buku yang tertunda akibat masalah jaringan. Aplikasi harus dibuka pada browser dan alamat situs yang sama.
+- **Edit dan hapus** berlaku di perangkat itu saja. Menghapus eksemplar terakhir tetap menyimpan data judul di master agar bisa dicari lagi. Peminjaman dan pengembalian offline belum dikirim ulang secara otomatis. Aplikasi tidak membaca kembali seluruh isi sheet.
+- **Import CSV Master** menambah judul untuk pencarian ISBN. Untuk memasukkannya ke koleksi, cari ISBN lalu isi jumlah dan nomor induk. Impor tidak memulihkan transaksi peminjaman atau nomor induk. Gunakan CSV dengan pemisah koma dan kolom ISBN serta Judul. Baris kosong, duplikat dan ISBN tidak valid dilewati.
 
-Google Apps Script Web App sudah mengirimkan header CORS di `apps-script.gs`.
+**Privasi siswa.** Daftar siswa, nama, kelas, dan NIS tersimpan di browser petugas. Untuk transaksi baru, kolom B pada tab peminjaman berisi ID internal siswa dan kolom C berisi tanda hubung. Nama, kelas dan NIS tidak dikirim. Baris lama tidak diubah. Google Sheets dan ekspor CSV koleksi tidak dapat digunakan untuk memulihkan daftar siswa atau seluruh riwayat lokal. Gunakan data fiktif selama pengujian.
 
-### Preflight OPTIONS
-Browser modern mengirim request OPTIONS sebelum POST. Kode doPost sudah menangani ini, dan doOptions tersedia sebagai fallback.
+## Memperbarui instalasi yang sudah ada
 
-### Jika tetap mendapat error CORS:
+1. Simpan salinan kode dan periksa nama tab yang berisi data. Pertahankan `SPREADSHEET_ID`, `SHEET_NAME_BUKU` dan `SHEET_NAME_PINJAM` sesuai instalasi Anda.
+2. Buka **Extensions → Apps Script** dari spreadsheet. Perbarui kode menggunakan `google-apps-script.gs`, sesuaikan ketiga konstanta, lalu simpan.
+3. Buka **Deploy → Manage deployments → Edit**, pilih **New version**, lalu **Deploy**. Jika memakai URL lama, pertahankan nilai `WEB_APP_URL` di `index.html`.
+4. Sajikan `index.html` dan `style.css` dari folder yang sama. Gunakan HTTPS atau localhost untuk menguji kamera.
 
-1. **Pastikan deploy sebagai "Anyone"**
-   Jika access-nya "Only myself", browser akan ditolak saat fetch dari origin lain.
+## Menyiapkan instalasi baru
 
-2. **Re-deploy setelah edit kode**
-   Setiap kali mengubah kode Apps Script, klik **Deploy → Manage deployments → Edit (pensil)** → klik **Deploy** lagi. URL tidak berubah, tapi versi kode terbaru akan aktif.
+1. Buat spreadsheet uji. Salin ID di antara `/d/` dan `/edit` pada URL spreadsheet.
+2. Buka **Extensions → Apps Script**. Ganti kode contoh dengan isi `google-apps-script.gs`. Ganti `SPREADSHEET_ID` dengan ID uji Anda.
+3. Nilai awal nama tab adalah `Sheet1` dan `Peminjaman`. Untuk memakai tab `Koleksi`, ubah `SHEET_NAME_BUKU` menjadi `Koleksi`. Saat data pertama disimpan, skrip membuat tab jika belum ada dan menambahkan judul kolom pada tab kosong. Pada tab lama, periksa urutan kolom berikut.
 
-3. **Gunakan mode: 'cors' dan Content-Type: application/json**
-   Di frontend sudah dikonfigurasi otomatis di fungsi `simpanKeSheets`.
+   | Tab | Kolom berurutan dari A |
+   | --- | --- |
+   | Buku | ISBN, Judul, Penulis, Penerbit, Tahun, Mapel, Kelas, Nomor Induk, Tanggal Input |
+   | Peminjaman | ID, ID Siswa, Kelas, Nomor Induk Buku, ISBN, Judul, Tanggal Pinjam, Lama Pinjam (hari), Tanggal Kembali, Status |
 
-4. **Alternatif jika CORS masih bermasalah**
-   Jika fetch dari browser terus gagal karena redirect Google Apps Script, gunakan proxy no-cors atau kirim data menggunakan HTML form POST (bukan JSON fetch). Namun, kode yang dibuat sudah menggunakan pola yang paling kompatibel untuk Apps Script Web App.
+4. Pilih **Deploy → New deployment → Web app**. Periksa akun eksekusi dan izin yang diminta. Batasi akses sesuai kebutuhan. Jika memilih akses **Anyone** untuk demo anonim, siapa pun yang mengetahui URL dapat mengirim data. Gunakan spreadsheet uji terpisah tanpa data pribadi.
+5. Untuk Vercel, salin URL ke `SHEETS_WEB_APP_URL` dan konfigurasikan token sesuai petunjuk di atas. Untuk demo lokal dengan spreadsheet uji, `WEB_APP_URL` di `index.html` mengatur tujuan JSONP. Kosongkan nilainya jika ingin memakai penyimpanan lokal saja.
 
-### Tips Debug
+## Memeriksa pengiriman buku dari HP
 
-- Buka DevTools (F12) → tab Network untuk melihat request/response.
-- Akses Web App URL langsung di browser dengan `?action=status` untuk cek apakah Web App aktif.
-- Periksa **Executions** di Apps Script editor untuk melihat log error.
+1. Pastikan PC dan HP membuka URL produksi Vercel yang sama. Hindari berganti profil browser, memakai mode privat untuk pencatatan, atau menghapus data situs saat masih ada kiriman tertunda. Daftar lokal di PC dan HP masing-masing tetap terpisah.
+2. Di beranda, periksa panel **Google Sheets**. Pada Vercel yang sudah dikonfigurasi, tekan **Cek koneksi**. Pemeriksaan ini memakai POST melalui server admin untuk memeriksa token dan membaca nama tab. Ini tidak menulis data. Hindari membuka URL Apps Script lama secara langsung karena versi awal dapat menambah baris kosong pada setiap GET.
+3. Jika muncul **Hanya di perangkat**, periksa `SHEETS_WEB_APP_URL` dan `SHEETS_TOKEN` pada environment Production dan deploy ulang. Jika akses ditolak, periksa izin Web App dan kecocokan token. Jika respons tidak sesuai, periksa akhiran URL `/exec`, akses dari server tanpa sesi Google di browser, serta versi deployment Apps Script.
+4. Setelah menyimpan, tunggu konfirmasi Google Sheets. Jika ada yang tertunda, tekan **Kirim ulang**. Untuk buku lama yang tersimpan di HP, buka **Koleksi**, pilih nomor induk dan tekan **Kirim ke Sheets**. Data lama tanpa status, data yang dibuat dalam mode lokal, dan data yang sudah diedit tidak dikirim massal secara otomatis.
+5. Skrip terbaru memeriksa nomor induk. Bila seluruh rincian cocok, permintaan ulang dikonfirmasi tanpa menambah baris. Bila ISBN atau rincian berbeda, aplikasi memberi tahu petugas untuk memeriksa baris yang sudah ada dan membiarkannya tetap utuh.
+
+## Uji dengan data fiktif
+
+- Di instalasi uji, simpan dua eksemplar bernomor awal `BK-009`. Pastikan `BK-009` dan `BK-010` muncul di sheet. Pinjam salah satunya memakai data fiktif, lalu kembalikan. Periksa tanggal kembali pada kolom I dan status pada kolom J di tab peminjaman.
+- Jika koneksi gagal, cocokkan URL, versi deployment, izin akses dan nama tab. Periksa **Executions** di Apps Script. Pastikan URL tersebut merujuk pada versi terbaru dari `google-apps-script.gs`.
+- Saat menguji klien JSON lama, perhatikan bahwa [TextOutput Apps Script](https://developers.google.com/apps-script/reference/content/text-output) tidak menyediakan metode `setHeaders`. Klien lama tidak menggantikan endpoint JSONP di atas.
+
+## Pencarian ISBN
+
+Aplikasi memeriksa digit pemeriksa ISBN-10 atau ISBN-13, lalu menggunakan ISBN-13 untuk pencarian. Setelah memeriksa master lokal, aplikasi mencoba Perpusnas melalui Apps Script, Google Books melalui Apps Script, Google Books langsung, lalu Open Library. Layanan luar bisa gagal atau tidak memiliki data buku yang dicari. Hasil kosong tetap bisa dilengkapi manual. Saat offline, pencarian hanya memakai data lokal.
+
+Untuk menggunakan kunci Google Books, aktifkan **Books API** pada proyek Google Cloud Anda. Buat kunci yang dibatasi untuk Books API. Di Apps Script, buka **Project Settings → Script Properties** dan simpan kunci sebagai `GOOGLE_BOOKS_API_KEY`. Simpan kunci di properti skrip dan hindari memasukkannya ke HTML. Batas permintaan tetap mengikuti kuota layanan.
+
+## Pengujian lokal
+
+Jalankan `node --test tests/admin.test.cjs tests/backend.test.cjs tests/browser.test.cjs` dengan Node.js 22. Uji backend memakai spreadsheet simulasi. Uji antarmuka memakai profil Chrome atau Edge sementara, pemindai simulasi dan respons JSONP lokal. Atur `CHROME_PATH` jika peramban terpasang di lokasi lain. Uji browser dilewati jika peramban tidak ditemukan.
